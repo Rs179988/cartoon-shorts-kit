@@ -1,125 +1,142 @@
-// test-01 · CAST: pure character data (invented designs, 2-4 big saturated shapes, at most one facial mark).
+// test-01 · CAST: Five invented 2D-card characters with distinct silhouettes and saturated palettes.
 import type { Style3 } from "../../kit/character/build";
 import type { Face } from "../../kit/character/skeleton";
 
-const SKIN = "#FFF9F6"; // pure daylight white with cool lilac shade (character_sheet.md §8)
-const LILAC: [number, number, number] = [0.84, 0.80, 0.94];
-const BASE = {
-  stripeA: "#0A97A3",
-  stripeB: "#F9F0E7",
-  bandana: "#E54826",
-  dots: "#FFF8F0",
-  skin: SKIN,
-  skinShade: LILAC,
-};
+export type CastMember = { style: Style3; face: Face };
 
-export interface CastMember { id: string; style: Style3; face: Face }
+export const FACES = {
+  FOCUSED: { eyes: "moon", lid: 0.35, mouth: "line", brows: { ang: -0.22, height: 0.02 } } as Face,
+  SQUINT: { eyes: "chevron", mouth: "line", mouthScale: 0.85, brows: { ang: -0.28, height: -0.02 } } as Face,
+  GRIN: { eyes: "arc", mouth: "smile", mouthOpen: 0.55, brows: { ang: 0.20, height: 0.06 } } as Face,
+  EVIL_GRIN: { eyes: "moon", lid: 0.58, mouth: "teeth", mouthTilt: -0.14, brows: { ang: -0.34, height: 0.0 } } as Face,
+  SMUG: { eyes: "moon", lid: 0.55, mouth: "smirk", mouthTilt: -0.10, brows: { ang: 0.16, height: 0.04 } } as Face,
+  LAUGH: { eyes: "arc", mouth: "laugh", mouthOpen: 0.95, brows: { ang: 0.28, height: 0.08 } } as Face,
+  SCOFF: { eyes: "moon", lid: 0.65, mouth: "wavy", mouthTilt: 0.08, brows: { ang: -0.24, height: 0.02 } } as Face,
+  SHOCKED: { eyes: "O", mouth: "o", mouthOpen: 0.95, brows: { ang: 0.35, height: 0.12 } } as Face,
+  UHOH: { eyes: "O", mouth: "wavy", mouthOpen: 0.45, brows: { ang: 0.25, height: 0.08 } } as Face,
+  WORRIED: { eyes: "moon", lid: 0.20, mouth: "wavy", mouthTilt: 0.08, brows: { ang: 0.32, height: 0.06 } } as Face,
+  CONFUSED: { eyes: "moon", lid: 0.30, mouth: "o", mouthOpen: 0.35, brows: { ang: 0.22, height: 0.05 } } as Face,
+  ANNOYED: { eyes: "moon", lid: 0.70, mouth: "line", mouthTilt: 0.06, brows: { ang: -0.30, height: -0.02 } } as Face,
+  SLEEPY: { eyes: "line", mouth: "line", mouthScale: 0.6, brows: { ang: 0.05, height: -0.04 } } as Face,
+  WATCHFUL: { eyes: "moon", lid: 0.45, mouth: "line", brows: { ang: -0.10, height: 0.02 } } as Face,
+} as const;
 
-/** THE APPRENTICE (Lead "he"): bright turquoise tunic + warm leather apron + dark aubergine spiky hair */
-export const APPRENTICE: CastMember = {
-  id: "apprentice",
+export const TINKER: CastMember = {
   style: {
-    ...BASE,
-    width: 0.92,
-    clothes: [
-      { t: "plain", color: "#0A97A3" },
-      { t: "band", s0: 0.08, s1: 0.72, color: "#A56941" },
-      { t: "band", s0: 0.68, s1: 0.76, color: "#6E4226" },
-      { t: "buttons", ang: 0.0, s0: 0.80, s1: 1.08, n: 2, r: 0.035, color: "#F2B92E" },
-    ],
+    stripeA: "#0E857F",
+    stripeB: "#0E857F",
+    bandana: "#0E857F",
+    dots: "#FAF0E2",
+    skin: "#FDF6EE",
+    skinShade: [0.90, 0.87, 0.94],
+    width: 0.96,
     hat: null,
-    hair: { color: "#321D26", theta: 0.82, spikes: 7, amp: 0.14, tufts: 3 },
+    hair: { color: "#784422", theta: 1.48, amp: 0.14, spikes: 7, tufts: 5 },
+    clothes: [
+      { t: "plain", color: "#0E857F" },
+      { t: "panel", s0: 0.04, s1: 0.92, a: 0.92, color: "#D96626" },
+      { t: "band", s0: 0.30, s1: 0.40, color: "#583018" },
+      { t: "buttons", ang: 0, s0: 0.56, s1: 0.82, n: 2, r: 0.036, color: "#F2C038" },
+    ],
+    seed: 11,
   },
-  face: { eyes: "moon", lid: 0.56, mouth: "smirk", mouthTilt: 0.08, brows: { ang: 0.06, height: 0.02 }, eyesY: 0.02 },
-};
-
-/** THE MASTER BLACKSMITH (Mocker/Rival): dark crimson coat, charcoal belt, brass buttons, mustache, tall dark-navy hat */
-const SMITH_STYLE_BASE: Style3 = {
-  ...BASE,
-  width: 1.16,
-  clothes: [
-    { t: "plain", color: "#8B2338" },
-    { t: "open", s0: 0.45, s1: 1.26, a0: 0.12, a1: 0.28, inner: "#F7EFE6" },
-    { t: "band", s0: 0.28, s1: 0.44, color: "#2A3042" },
-    { t: "buttons", ang: 0.48, s0: 0.62, s1: 0.96, n: 3, r: 0.04, color: "#F2B92E" },
-    { t: "buttons", ang: -0.48, s0: 0.62, s1: 0.96, n: 3, r: 0.04, color: "#F2B92E" },
-  ],
-  hair: { color: "#2D1E26", theta: 0.78, spikes: 5, amp: 0.12 },
-  mark: { t: "mustache" },
-  coatTail: { color: "#8B2338", lining: "#5A1525", length: 0.65 },
+  face: FACES.FOCUSED,
 };
 
 export const SMITH: CastMember = {
-  id: "smith",
   style: {
-    ...SMITH_STYLE_BASE,
-    hat: { t: "tricorn", color: "#263258", trim: "#E8A638" },
+    stripeA: "#164BA8",
+    stripeB: "#F4E8D2",
+    bandana: "#15264A",
+    dots: "#F2BA2E",
+    skin: "#FBF4EB",
+    skinShade: [0.90, 0.87, 0.94],
+    width: 1.08,
+    hat: { t: "tricorn", color: "#15264A", trim: "#F2BA2E" },
+    mark: { t: "mustache" },
+    coatTail: { color: "#123D8A", lining: "#F4E8D2", length: 0.50 },
+    clothes: [
+      { t: "plain", color: "#164BA8" },
+      { t: "open", s0: 0.06, s1: 1.06, a0: 0.44, a1: 0.34, inner: "#F4E8D2" },
+      { t: "band", s0: 0.16, s1: 0.28, color: "#28222C" },
+      { t: "buttons", ang: -0.46, s0: 0.40, s1: 0.92, n: 4, r: 0.036, color: "#F2BA2E" },
+      { t: "buttons", ang: 0.46, s0: 0.40, s1: 0.92, n: 4, r: 0.036, color: "#F2BA2E" },
+    ],
+    seed: 23,
   },
-  face: { eyes: "moon", lid: 0.42, mouth: "teeth", mouthTilt: -0.10, brows: { ang: -0.16, height: 0 }, eyesY: 0.03 },
+  face: FACES.SMUG,
 };
 
-/** HATLESS BLACKSMITH (after big exaggeration blasts his hat skyward in S19, through S20 loop!) */
-export const SMITH_HATLESS: CastMember = {
-  id: "smith",
+export const SMITH_SOOT: CastMember = {
   style: {
-    ...SMITH_STYLE_BASE,
+    ...SMITH.style,
+    skin: "#DDD0C4",
+    skinShade: [0.74, 0.70, 0.74],
     hat: null,
-    hair: { color: "#2D1E26", theta: 0.92, spikes: 7, amp: 0.18, tufts: 4 },
+    hair: { color: "#26262C", theta: 1.10, amp: 0.16, spikes: 9, tufts: 6 },
+    hairs: 3,
+    seed: 23,
   },
-  face: { eyes: "O", mouth: "wavy", brows: { ang: 0.22, height: 0.07 }, eyesY: 0.02 },
+  face: FACES.UHOH,
 };
 
-/** THREE COURTYARD SPECTATORS (Extras in Place C — distinct saturated primaries) */
-export const SPECTATORS: CastMember[] = [
-  {
-    id: "spec1",
-    style: {
-      ...BASE,
-      width: 0.96,
-      clothes: [{ t: "plain", color: "#164BA8" }, { t: "band", s0: 0.34, s1: 0.48, color: "#E54826" }],
-      hat: null,
-      hair: { color: "#4A2E20", theta: 0.76, spikes: 4, amp: 0.09 },
-    },
-    face: { eyes: "moon", lid: 0.55, mouth: "line", eyesY: 0.02 },
+export const HARBOR_MASTER: CastMember = {
+  style: {
+    stripeA: "#DF4426",
+    stripeB: "#FAF0E2",
+    bandana: "#222E4A",
+    dots: "#F2C641",
+    skin: "#FCF5ED",
+    skinShade: [0.91, 0.88, 0.94],
+    width: 1.12,
+    hat: { t: "tricorn", color: "#222E4A", trim: "#F2C641" },
+    clothes: [
+      { t: "plain", color: "#DF4426" },
+      { t: "open", s0: 0.08, s1: 1.06, a0: 0.38, a1: 0.28, inner: "#FAF0E2" },
+      { t: "band", s0: 0.18, s1: 0.28, color: "#221D24" },
+      { t: "buttons", ang: 0.42, s0: 0.44, s1: 0.88, n: 3, r: 0.038, color: "#F5C438" },
+    ],
+    seed: 37,
   },
-  {
-    id: "spec2",
-    style: {
-      ...BASE,
-      width: 0.94,
-      clothes: [{ t: "plain", color: "#D98C2B" }, { t: "band", s0: 0.14, s1: 0.56, color: "#384786" }],
-      hat: { t: "straw", color: "#E6C262", band: "#C83E2B" },
-    },
-    face: { eyes: "moon", lid: 0.52, mouth: "smile", eyesY: 0.02 },
+  face: FACES.WATCHFUL,
+};
+
+export const MERCHANT: CastMember = {
+  style: {
+    stripeA: "#E2AD28",
+    stripeB: "#8C232A",
+    bandana: "#8C232A",
+    dots: "#FAF0E2",
+    skin: "#FDF6EE",
+    skinShade: [0.90, 0.88, 0.94],
+    width: 0.98,
+    hat: null,
+    hair: { color: "#4E2D1D", theta: 1.72, amp: 0.07, spikes: 6 },
+    earring: { side: -1, color: "#F2C641" },
+    clothes: [
+      { t: "plain", color: "#E2AD28" },
+      { t: "band", s0: 0.22, s1: 0.34, color: "#8C232A" },
+      { t: "tail", ang: -0.45, s0: 0.02, s1: 0.30, width: 0.16, color: "#8C232A" },
+    ],
+    seed: 41,
   },
-  {
-    // Spectator #3: the sleepy unbothered villager (never reacts to the chaos — Gag #4!)
-    id: "spec3",
-    style: {
-      ...BASE,
-      width: 1.0,
-      clothes: [{ t: "plain", color: "#0E857F" }, { t: "band", s0: 0.25, s1: 0.42, color: "#F2B92E" }],
-      hat: null,
-      hair: { color: "#362632", theta: 0.70, spikes: 3, amp: 0.07 },
-    },
-    face: { eyes: "moon", lid: 0.26, mouth: "line", eyesY: 0.04 },
+  face: FACES.WATCHFUL,
+};
+
+export const SAILOR: CastMember = {
+  style: {
+    stripeA: "#273A7D",
+    stripeB: "#F7F1E8",
+    bandana: "#2C8ADC",
+    dots: "#F7F1E8",
+    skin: "#FDF7F0",
+    skinShade: [0.91, 0.88, 0.94],
+    width: 0.92,
+    clothes: [
+      { t: "stripes", a: "#273A7D", b: "#F7F1E8" },
+      { t: "band", s0: 0.0, s1: 0.16, color: "#1C2444" },
+    ],
+    seed: 53,
   },
-];
-
-/** Expressive face presets (all kit-native Eyes & Mouth values) */
-export const FACES = {
-  appSmug: { eyes: "moon", lid: 0.56, mouth: "smirk", mouthTilt: 0.10, brows: { ang: 0.08, height: 0.03 }, eyesY: 0.02 } as Face,
-  appFocus: { eyes: "moon", lid: 0.42, mouth: "line", brows: { ang: -0.10, height: -0.01 }, eyesY: 0.025 } as Face,
-  appStartled: { eyes: "O", mouth: "o", brows: { ang: 0.18, height: 0.07 }, eyesY: 0.015 } as Face,
-  appWince: { eyes: "chevron", mouth: "wavy", brows: { ang: -0.14, height: 0.02 }, eyesY: 0.025 } as Face,
-  appGrin: { eyes: "arc", mouth: "smile", brows: { ang: 0.14, height: 0.05 }, eyesY: 0.02 } as Face,
-
-  smithLaugh: { eyes: "arc", mouth: "laugh", mouthOpen: 0.85, brows: { ang: 0.14, height: 0.05 }, eyesY: 0.02 } as Face,
-  smithFury: { eyes: "ring", mouth: "teeth", mouthTilt: -0.12, brows: { ang: -0.28, height: -0.02 }, eyesY: 0.02 } as Face,
-  smithSlam: { eyes: "chevron", mouth: "teeth", brows: { ang: -0.30, height: -0.02 }, eyesY: 0.03 } as Face,
-  smithBlank: { eyes: "blank", mouth: "o", brows: { ang: 0.12, height: 0.06 }, eyesY: 0.02 } as Face,
-  smithShock: { eyes: "O", mouth: "o", brows: { ang: 0.24, height: 0.08 }, eyesY: 0.015 } as Face,
-  smithNervous: { eyes: "O", mouth: "wavy", brows: { ang: 0.20, height: 0.07 }, eyesY: 0.02 } as Face,
-
-  specShock: { eyes: "O", mouth: "o", brows: { ang: 0.22, height: 0.07 }, eyesY: 0.015 } as Face,
+  face: FACES.SLEEPY,
 };

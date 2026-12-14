@@ -1,302 +1,408 @@
-// test-01 · LAYOUT: single source of truth for world coordinates, prop dimensions, word-anchored beats, and pure camera path.
-// Both the 3D scene and checks.ts read the exact same numbers.
-import { WORDS_EN } from "./words_data";
+// test-01 ("The Stovepipe That Roared Like Thunder") · LAYOUT:
+// Pure numbers, beats, camera path, and world-space hand-grip anchors shared by acting.ts, world.ts, and checks.ts.
+// Scale: 1 D = D_SCALE = 0.50 m. Places at x = 0 (Pier Day), x = 200 (Tin-Shop Night), x = 400 (Dawn Causeway), x = 600 (X-Ray Chamber).
 
-export const WIDTH = 1080, HEIGHT = 1920, FPS = 30;
-/** Total frames matching prepped voice_en.wav (60.62 s @ 30 fps) */
-export const FRAMES = 1819;
-/** Character scale: 1 D (head width) = 0.50 m */
-export const D_SCALE = 0.5;
-export const m2D = (m: number) => m / D_SCALE;
-export const D2m = (d: number) => d * D_SCALE;
-
-export type V3 = [number, number, number];
-export type PlaceId = "shopDay" | "furnaceNight" | "courtyardDawn" | "cutaway";
-
-/** 4 distinct sets spaced 200 m apart on +X so place transitions are clean cuts/cross-fades */
-export const PLACE_X: Record<PlaceId, number> = {
-  shopDay: 0,
-  furnaceNight: 200,
-  courtyardDawn: 400,
-  cutaway: 600,
-};
-
-/** Exact frame for a word index in WORDS_EN */
-export const wf = (idx: number) => Math.round((WORDS_EN[Math.min(WORDS_EN.length - 1, Math.max(0, idx))]?.a ?? 0) * FPS);
-export const wfEnd = (idx: number) => Math.round((WORDS_EN[Math.min(WORDS_EN.length - 1, Math.max(0, idx))]?.b ?? 0) * FPS);
-
-/** Word-anchored beats (bound directly to words_en.json) */
-export const BEATS = {
-  // Place A: Glass Shop Day (S01–S04)
-  hookDrop: wf(1),          // "dropped" (f4)
-  macroSplash: 24,          // < f40 scale jump!
-  s02Reveal: wf(14),        // "You" (f112)
-  s03Turn: wf(29),          // "But" (f226)
-  s04Mock: wf(37),          // "The" (f295)
-  smithLine1Start: wf(45),  // "Your"
-  smithLine1End: wfEnd(49), // "instantly"
-
-  // Place B: Midnight Glass Furnace (S05–S06)
-  s05Night: wf(51),         // "Still" (f414) — 6 f cross-fade
-  s06Melts: wf(61),         // "He" (f500)
-  nightPop: wf(67),         // "drops"
-
-  // Place C: Dawn Forge Courtyard (S07–S13)
-  s07Dawn: wf(76),          // "At" (f619) — 6 f cross-fade
-  s08Sets: wf(83),          // "He" (f683)
-  s09Hoist: wf(92),         // "Then" (f755)
-  smithLine2Start: wf(100), // "Say"
-  smithLine2End: wfEnd(104),// "shop"
-  s10Slam: wf(105),         // "Then" (f863)
-  hammerImpact: wf(107),    // "slams" (f877)
-  s11Clears: wf(112),       // "And" (f920)
-  s12Bounces: wf(118),      // "The" (f979)
-  s13Question: wf(127),     // "But" (f1054)
-
-  // Place D: Inside the Teardrop X-Ray Cutaway (S14–S16)
-  s14Well: wf(134),         // "Well" (f1115)
-  s15Cools: wf(148),        // "As" (f1226)
-  s16Squeezes: wf(163),     // "That" (f1340)
-
-  // Place C: Tail Macro + Big Exaggeration Climax (S17–S19)
-  s17Tail: wf(176),         // "Yet" (f1442)
-  s18Pinches: wf(183),      // "So" (f1499)
-  stillStart: wf(187),      // "tail" -> 10 f stillness hold right before explosion
-  s19Instantly: wf(192),    // "Instantly" (f1569)
-  bigBlast: wf(196),        // "blasts" (f1596) — BIG EXAGGERATION peak!
-  hatSkyward: wf(209),      // "skyward"
-
-  // Place A: Loop Ending (S20)
-  s20Loop: wf(210),         // "Now" (f1706)
-} as const;
-
-/** Quoted speech word arrays for mouth animation (only on the 2 blacksmith lines, both < 72%) */
-export const SMITH_LINE_1 = WORDS_EN.slice(45, 50).map((w) => ({ t: w.w, f0: Math.round(w.a * FPS), f1: Math.round(w.b * FPS) }));
-export const SMITH_LINE_2 = WORDS_EN.slice(100, 105).map((w) => ({ t: w.w, f0: Math.round(w.a * FPS), f1: Math.round(w.b * FPS) }));
-
-/** Shared prop geometry constants (in local metres within each place) */
-export const BARREL_A = { at: [0.0, 0.0] as [number, number], radius: 0.42, height: 0.88 };
-export const barrelRadiusA = (h: number) => BARREL_A.radius * (0.9 + 0.1 * Math.sin(Math.PI * Math.min(1, Math.max(0, h / BARREL_A.height))));
-
-export const BARREL_B = { at: [0.75, 0.25] as [number, number], radius: 0.40, height: 0.84 };
-export const ANVIL_C = { at: [0.0, 0.0] as [number, number], width: 0.92, height: 0.90, depth: 0.48 };
-
-/** Character stage positions (local XZ in metres inside each place) */
-export const POS_A = {
-  apprentice: [-0.88, -0.18] as [number, number],
-  smith: [1.22, -0.35] as [number, number],
-  // S20 loop: hatless smith stands right where the apprentice stood in f0!
-  smithLoop: [-0.88, -0.18] as [number, number],
-  apprenticePeek: [-2.15, -1.65] as [number, number],
-};
-
-export const POS_B = {
-  apprentice: [-0.45, 0.10] as [number, number],
-};
-
-export const POS_C = {
-  apprenticeFrom: [-2.75, -0.25] as [number, number],
-  apprenticeTo: [-0.98, -0.10] as [number, number],
-  smith: [1.06, -0.12] as [number, number],
-  spectators: [
-    [-2.45, -2.15] as [number, number],
-    [-0.95, -2.35] as [number, number],
-    [2.25, -2.10] as [number, number],
-  ],
-};
-
-/** Active place at frame F */
-export function placeAt(F: number): PlaceId {
-  if (F < BEATS.s05Night) return "shopDay";
-  if (F < BEATS.s07Dawn) return "furnaceNight";
-  if (F < BEATS.s14Well) return "courtyardDawn";
-  if (F < BEATS.s17Tail) return "cutaway";
-  if (F < BEATS.s20Loop) return "courtyardDawn";
-  return "shopDay";
-}
-
-/** Exact declared camera cuts (11 cuts <= 12 limit) */
-export const CUTS: number[] = [
-  BEATS.macroSplash,  // 1: f24 macro before f40
-  BEATS.s02Reveal,    // 2: f112 reveal pull-back
-  BEATS.s04Mock,      // 3: f295 low angle on mocking smith
-  BEATS.s05Night,     // 4: f414 cross-fade to midnight furnace (x=200)
-  BEATS.s07Dawn,      // 5: f619 cross-fade to dawn courtyard (x=400)
-  BEATS.s09Hoist,     // 6: f755 low angle on smith hoisting hammer
-  BEATS.s10Slam,      // 7: f863 hammer slam & smoke clear
-  BEATS.s12Bounces,   // 8: f979 rebound + tight question close-up
-  BEATS.s14Well,      // 9: f1115 cutaway chamber (x=600)
-  BEATS.s17Tail,      // 10: f1442 tail macro + big exaggeration climax
-  BEATS.s20Loop,      // 11: f1706 loop back to Place A (x=0)
-];
-
-export interface Shot { pos: V3; target: V3; fov: number; roll: number }
+export const WIDTH = 1080;
+export const HEIGHT = 1920;
+export const FPS = 30;
+export const FRAMES = 1810; // 60.33 s (matches 60.336 s aligned voice cleanly into seamless f1810 == f0 loop)
+export const D_SCALE = 0.50;
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const smooth = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t); };
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const lerp3 = (a: V3, b: V3, t: number): V3 => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
-const off = (p: V3, ox: number): V3 => [p[0] + ox, p[1], p[2]];
-
-/** Exact starting camera frame (used at both F=0 and F=FRAMES for seamless loop) */
-const F0_SHOT: Shot = {
-  pos: [-0.28, 1.18, 2.38],
-  target: [-0.36, 1.04, -0.08],
-  fov: 87.7,
-  roll: 0,
+const smooth = (x: number) => {
+  const t = clamp(x);
+  return t * t * (3 - 2 * t);
 };
+const ramp = (f: number, a: number, b: number) => smooth((f - a) / (b - a));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const mix3 = (a: [number, number, number], b: [number, number, number], t: number): [number, number, number] => [
+  mix(a[0], b[0], t),
+  mix(a[1], b[1], t),
+  mix(a[2], b[2], t),
+];
 
-/** Pure camera function of frame F (world space in metres). Continuous drift, intentional pushes, 11 declared cuts, exact loop at F=FRAMES. */
-export function shortCam(F: number): Shot {
-  const f = clamp(F, 0, FRAMES);
+export type PlaceKey = "pierDay" | "shopNight" | "dawnPier" | "xray";
 
-  // Shot 0 (f0..23): Hook — medium apprentice + glowing rod + icy barrel, moving from f0!
-  if (f < BEATS.macroSplash) {
-    const t = f / BEATS.macroSplash;
-    return {
-      pos: lerp3(F0_SHOT.pos, [-0.14, 1.14, 2.02], t),
-      target: lerp3(F0_SHOT.target, [-0.22, 1.00, -0.04], t),
-      fov: lerp(87.7, 86.2, t),
-      roll: 0.4 * Math.sin(Math.PI * t),
-    };
-  }
+export const PLACES = {
+  pierDay: { x: 0, label: "Harbor Pier Day" },
+  shopNight: { x: 200, label: "Tin-Shop Night" },
+  dawnPier: { x: 400, label: "Dawn Causeway" },
+  xray: { x: 600, label: "X-Ray Cutaway" },
+} as const;
 
-  // Shot 1 (f24..111): Scale jump < f40! Close macro on molten drop hitting icy water -> smooth rise to apprentice face
-  if (f < BEATS.s02Reveal) {
-    const t = (f - BEATS.macroSplash) / (BEATS.s02Reveal - BEATS.macroSplash);
-    const rise = smooth((t - 0.25) / 0.75);
-    const mac = lerp3([0.82, 1.14, 1.04], [0.64, 1.08, 0.88], clamp(t / 0.25));
-    return {
-      pos: t < 0.25 ? mac : lerp3([0.64, 1.08, 0.88], [-0.46, 1.38, 1.64], rise),
-      target: t < 0.25 ? lerp3([0.0, 0.88, 0.0], [-0.04, 0.84, 0.0], clamp(t / 0.25)) : lerp3([-0.04, 0.84, 0.0], [-0.84, 1.24, -0.18], rise),
-      fov: lerp(98.0, 86.0, t),
-      roll: -0.6 * Math.sin(Math.PI * t),
-    };
-  }
+// Key story & action beats synchronized directly to shorts/test-01/words_en.json @ 30fps
+export const BEATS = {
+  sieveMacro: 28,          // f28 (< f40 scale jump!)
+  pierReveal: 76,          // pull-back reveal
+  s02Context: 128,         // "You"
+  goldSlam: 168,           // "ten"
+  s03Turn: 227,            // "But"
+  s04Mock: 276,            // "The"
+  smithTalk1: [374, 420] as [number, number], // "Your chimney cannot even squeak!"
+  s05Night: 438,           // "Still," (6 f cross-fade day -> night)
+  s06Craft: 490,           // "He"
+  chalkMark: 494,          // "chalks"
+  hammerHit: 539,          // "rivets" impact
+  matchStrike: 578,        // "match"
+  s07Dawn: 588,            // "At" (6 f cross-fade night -> dawn)
+  s08Pump: 652,            // "The"
+  wetSqueak: 741,          // "squeak"
+  s09Torch: 754,           // "Then"
+  s10FalseAlarm: 830,      // "Then"
+  nothingHold: [866, 882] as [number, number], // 16 f reaction hold
+  s11Mock2: 900,           // "The"
+  smithTalk2: [955, 987] as [number, number], // "Dead as wet driftwood!"
+  s12Yank: 1000,           // "Suddenly,"
+  yankFrame: 1018,         // "yanks"
+  s13Lanterns: 1046,       // "Every"
+  s14Question: 1114,       // "Wait,"
+  s15Xray: 1178,           // "Well,"
+  s16Squeeze: 1286,        // "Each"
+  s17Swing: 1380,          // "It"
+  s18Thunder: 1476,        // "And"
+  s19Climax: 1555,         // "So"
+  bigBlast: 1586,          // "roars" (BIG EXAGGERATION peak!)
+  lanternShatter: 1617,    // "shattering"
+  hornSkyward: 1666,       // leading into "skyward" (f1680)
+  s20Loop: 1692,           // "Now"
+} as const;
 
-  // Shot 2 (f112..294): Context ("You see") reveal pull-back across glass shop & forge alley, then push toward smith & barrel
-  if (f < BEATS.s04Mock) {
-    const t = (f - BEATS.s02Reveal) / (BEATS.s04Mock - BEATS.s02Reveal);
-    const pMid: V3 = [0.45, 1.58, 4.75];
-    const pos = t < 0.45 ? lerp3([1.85, 1.38, 3.85], pMid, t / 0.45) : lerp3(pMid, [0.55, 1.26, 2.95], (t - 0.45) / 0.55);
-    const target = lerp3([0.22, 1.06, -0.22], [0.52, 1.14, -0.26], t);
-    return { pos, target, fov: lerp(89.0, 84.5, t), roll: 0.35 * Math.sin(Math.PI * 2 * t) };
-  }
+export const SMITH_WORDS_1 = [
+  { t: "Your", f0: 374, f1: 381 },
+  { t: "chimney", f0: 381, f1: 393 },
+  { t: "cannot", f0: 393, f1: 403 },
+  { t: "even", f0: 403, f1: 410 },
+  { t: "squeak!", f0: 410, f1: 420 },
+];
 
-  // Shot 3 (f295..413): Low angle on towering mocking smith tipping hat & laughing
-  if (f < BEATS.s05Night) {
-    const t = (f - BEATS.s04Mock) / (BEATS.s05Night - BEATS.s04Mock);
-    const e = smooth(t);
-    return {
-      pos: lerp3([1.82, 0.72, 1.68], [1.46, 0.78, 1.24], e),
-      target: lerp3([1.18, 1.28, -0.32], [1.20, 1.36, -0.34], e),
-      fov: lerp(88.5, 84.0, e),
-      roll: 1.4 * Math.sin(Math.PI * t),
-    };
-  }
+export const SMITH_WORDS_2 = [
+  { t: "Dead", f0: 955, f1: 962 },
+  { t: "as", f0: 962, f1: 967 },
+  { t: "wet", f0: 967, f1: 973 },
+  { t: "driftwood!", f0: 973, f1: 987 },
+];
 
-  // Shot 4 (f414..618): Place B Midnight Furnace — starts OUTSIDE looking through paned shop window, pushes inside to furnace & barrel!
-  if (f < BEATS.s07Dawn) {
-    const ox = PLACE_X.furnaceNight;
-    const t = (f - BEATS.s05Night) / (BEATS.s07Dawn - BEATS.s05Night);
-    const through = smooth(t / 0.48);
-    const orbit = smooth((t - 0.48) / 0.52);
-    const p0: V3 = [-0.25, 1.28, 3.85];
-    const p1: V3 = [-0.10, 1.18, 2.25];
-    const p2: V3 = [0.68, 1.14, 1.82];
-    const pos = t < 0.48 ? lerp3(p0, p1, through) : lerp3(p1, p2, orbit);
-    const target = lerp3([-0.42, 1.12, -0.15], [0.22, 0.98, 0.12], orbit);
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(87.7, 94.0, orbit), roll: -0.5 * Math.sin(Math.PI * t) };
-  }
+// ---------- Place A (x = 0) Geometry ----------
+export const BENCH_A = { at: [-0.02, 0.58] as [number, number], w: 0.58, d: 0.44, h: 0.56 };
+export const PIPE_A = { at: [-0.14, 0.48] as [number, number], baseY: 0.56, h: 0.62, r: 0.088 };
+export const TINKER_A = [-0.54, 0.14] as [number, number];
+export const SMITH_A = [0.76, -0.22] as [number, number];
+export const HORN_A = { at: [1.34, -0.18] as [number, number], patSpot: [1.06, 0.88, -0.16] as [number, number, number] };
+export const CRATE_A = { at: [0.95, -0.95] as [number, number], w: 0.56, d: 0.44, h: 0.72 };
+export const HARBOR_A = [1.54, -1.02] as [number, number];
 
-  // Shot 5 (f619..754): Place C Dawn Courtyard — wide establishing with spectators, smoothly gliding in as apprentice sets teardrop on anvil
-  if (f < BEATS.s09Hoist) {
-    const ox = PLACE_X.courtyardDawn;
-    const t = (f - BEATS.s07Dawn) / (BEATS.s09Hoist - BEATS.s07Dawn);
-    const e = smooth(t);
-    const pos = lerp3([-1.35, 1.55, 4.45], [-0.45, 1.06, 1.72], e);
-    const target = lerp3([-0.25, 1.08, -0.45], [-0.08, 0.96, -0.02], e);
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(87.7, 96.0, smooth((t - 0.55) / 0.45)), roll: 0.4 * Math.sin(Math.PI * t) };
-  }
+// ---------- Place B (x = 200) Geometry ----------
+export const BENCH_B = { at: [200.0, 0.58] as [number, number], w: 1.72, d: 0.50, h: 0.68 };
+export const PIPE_B = { center: [200.0, 0.77, 0.50] as [number, number, number], len: 0.92, r: 0.088 };
+export const TINKER_B_START = [199.84, -0.02] as [number, number];
+export const TINKER_B_END = [200.22, -0.02] as [number, number];
+export const BRAZIER_B = { at: [200.52, 0.48] as [number, number], h: 0.72, r: 0.18 };
 
-  // Shot 6 (f755..862): Low angle on towering smith hoisting giant sledgehammer high
-  if (f < BEATS.s10Slam) {
-    const ox = PLACE_X.courtyardDawn;
-    const t = (f - BEATS.s09Hoist) / (BEATS.s10Slam - BEATS.s09Hoist);
-    const pos = lerp3([1.85, 0.68, 2.05], [1.48, 0.72, 1.58], smooth(t));
-    const target = lerp3([1.02, 1.32, -0.12], [0.98, 1.52, -0.12], smooth(t));
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(89.0, 84.5, t), roll: 2.2 * Math.sin(Math.PI * t) };
-  }
+// ---------- Place C (x = 400) Geometry ----------
+export const HORN_C = { at: [399.18, 0.18] as [number, number], leverBase: [398.96, 0.90, 0.14] as [number, number, number] };
+export const SMITH_C = [398.54, 0.02] as [number, number];
+export const PIPE_C = { at: [400.96, 0.36] as [number, number], standH: 0.32, legsH: 0.56, pipeBaseY: 0.88, pipeH: 0.80, r: 0.095 };
+export const TINKER_C = [400.46, 0.06] as [number, number];
+export const BLEACHER_C = { z: -1.74, seatY: 0.44, backZ: -2.10 };
+export const HARBOR_C = [399.55, -1.74] as [number, number];
+export const MERCHANT_C = [400.28, -1.74] as [number, number];
+export const SAILOR_C = [401.02, -1.74] as [number, number];
 
-  // Shot 7 (f863..978): Side-3/4 hammer slam + 6 f single-axis physical impact shake + smoke clear reveal
-  if (f < BEATS.s12Bounces) {
-    const ox = PLACE_X.courtyardDawn;
-    const t = (f - BEATS.s10Slam) / (BEATS.s12Bounces - BEATS.s10Slam);
-    // Single-axis Y shake ONLY on physical hammer impact (f877..f884), tiny amplitude so never triggers cut
-    const df = f - BEATS.hammerImpact;
-    const shakeY = df >= 0 && df <= 7 ? Math.sin(df * 2.4) * 0.055 * (1 - df / 8) : 0;
-    const zoomHit = smooth((f - (BEATS.hammerImpact - 1)) / 4) * (1 - smooth((f - (BEATS.hammerImpact + 8)) / 10));
-    const basePos = lerp3([-0.15, 1.15, 2.55], [0.12, 1.06, 1.98], t);
-    const pos: V3 = [basePos[0], basePos[1] + shakeY, basePos[2] - 0.18 * zoomHit];
-    const target: V3 = [lerp(0.25, 0.0, smooth(t * 1.4)), 0.94 + shakeY * 0.5, -0.05];
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(90.0, 85.0, t) - 2.5 * zoomHit, roll: 0 };
-  }
+// ---------- Pure Shared Hand-Grip Paths (world metres, single source for acting.ts + world.ts + checks.ts) ----------
 
-  // Shot 8 (f979..1114): Rebound shock + tight 74 deg push on baffled smith for "But how can thin glass survive iron?"
-  if (f < BEATS.s14Well) {
-    const ox = PLACE_X.courtyardDawn;
-    const t = (f - BEATS.s12Bounces) / (BEATS.s14Well - BEATS.s12Bounces);
-    const pos = lerp3([2.45, 1.24, 1.35], [1.22, 1.26, 1.28], t);
-    const target = lerp3([0.88, 1.14, -0.12], [1.04, 1.24, -0.12], t);
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(86.5, 74.5, t), roll: -0.8 * Math.sin(Math.PI * t) };
-  }
-
-  // Shot 9 (f1115..1441): Place D X-Ray Cross-Section Cutaway inside giant 3x teardrop
-  if (f < BEATS.s17Tail) {
-    const ox = PLACE_X.cutaway;
-    const t = (f - BEATS.s14Well) / (BEATS.s17Tail - BEATS.s14Well);
-    const ang = lerp(-0.34, 0.34, t);
-    const dist = lerp(4.05, 3.15, smooth(t));
-    const pos: V3 = [Math.sin(ang) * dist, 1.22 + 0.16 * Math.sin(Math.PI * t), Math.cos(ang) * dist];
-    const target: V3 = [lerp(0.05, 0.22, t), 1.16, 0];
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(87.7, 83.5, t), roll: 0.6 * Math.sin(Math.PI * 2 * t) };
-  }
-
-  // Shot 10 (f1442..1705): Tail macro -> apprentice pinches tail -> BIG EXAGGERATION shockwave + tilt up to flying hat!
-  if (f < BEATS.s20Loop) {
-    const ox = PLACE_X.courtyardDawn;
-    // Sub-phase A (f1442..1505): extreme tail macro -> pull out to medium two-shot
-    if (f < BEATS.s18Pinches + 10) {
-      const t = (f - BEATS.s17Tail) / (BEATS.s18Pinches + 10 - BEATS.s17Tail);
-      const e = smooth(t);
-      return {
-        pos: off(lerp3([-0.52, 1.06, 0.76], [0.02, 1.12, 3.10], e), ox),
-        target: off(lerp3([-0.24, 0.94, 0.0], [0.02, 1.06, -0.10], e), ox),
-        fov: lerp(104.0, 88.5, e),
-        roll: 0,
-      };
-    }
-    // Sub-phase B (f1509..1705): pinch -> stillness beat -> BIG EXAGGERATION blast + upward tilt following flying hat!
-    const t = (f - (BEATS.s18Pinches + 10)) / (BEATS.s20Loop - (BEATS.s18Pinches + 10));
-    const creep = clamp((f - (BEATS.s18Pinches + 10)) / (BEATS.bigBlast - 12 - (BEATS.s18Pinches + 10)));
-    const blastT = smooth((f - (BEATS.bigBlast - 2)) / 20);
-    const tiltUp = clamp((f - (BEATS.bigBlast + 10)) / (BEATS.s20Loop - (BEATS.bigBlast + 10)));
-    const df = f - BEATS.bigBlast;
-    const shakeY = df >= 0 && df <= 10 ? Math.sin(df * 2.6) * 0.07 * (1 - df / 11) : 0;
-    const pCreep = lerp3([0.02, 1.12, 3.10], [0.02, 1.08, 2.75], creep);
-    const pBase = lerp3(pCreep, [0.14, 0.86, 3.45], blastT);
-    const pos: V3 = [pBase[0] + 0.16 * tiltUp, pBase[1] + shakeY, pBase[2] + 0.35 * tiltUp];
-    const target: V3 = [lerp(0.02, 0.58, tiltUp), lerp(1.06, 3.25, tiltUp) + shakeY * 0.4, lerp(-0.10, -0.35, tiltUp)];
-    return { pos: off(pos, ox), target: off(target, ox), fov: lerp(87.7, 98.0, blastT) - 2.2 * creep * (1 - blastT), roll: -1.8 * Math.sin(Math.PI * t) };
-  }
-
-  // Shot 11 (f1706..1819): Place A Loop Ending — glides cleanly into EXACT F0_SHOT at F = FRAMES!
-  const t = (f - BEATS.s20Loop) / (FRAMES - BEATS.s20Loop);
-  const e = smooth(t);
+export function sieveGripA(F: number): {
+  handR: [number, number, number];
+  handL: [number, number, number];
+  sieveTip: [number, number, number];
+} {
+  const isLoop = F >= BEATS.s20Loop;
+  const phase = isLoop
+    ? clamp((F - BEATS.s20Loop) / (FRAMES - BEATS.s20Loop))
+    : clamp(F / 75);
+  const plunge = Math.sin(phase * Math.PI * 2 + 0.45);
+  const rimY = PIPE_A.baseY + PIPE_A.h; // 1.18 m
+  const handRY = rimY + 0.09 + 0.045 * plunge;
   return {
-    pos: lerp3([-0.56, 1.26, 2.82], F0_SHOT.pos, e),
-    target: lerp3([-0.46, 1.08, -0.14], F0_SHOT.target, e),
-    fov: lerp(89.5, F0_SHOT.fov, e),
-    roll: lerp(-0.8, F0_SHOT.roll, e),
+    handR: [PIPE_A.at[0] - 0.04, handRY, PIPE_A.at[1] - 0.03],
+    handL: [PIPE_A.at[0] - PIPE_A.r - 0.04, rimY - 0.14, PIPE_A.at[1]],
+    sieveTip: [PIPE_A.at[0], handRY - 0.14, PIPE_A.at[1]],
+  };
+}
+
+export function craftGripB(F: number): {
+  mode: "caliper" | "chalk" | "hammer" | "match";
+  handR: [number, number, number];
+  handL: [number, number, number];
+  target: [number, number, number];
+} {
+  const rivetX = PIPE_B.center[0] - 0.16;
+  const rivetY = PIPE_B.center[1] + PIPE_B.r; // 0.858 m
+  const rivetZ = PIPE_B.center[2];
+  if (F < BEATS.s06Craft) {
+    const sway = 0.025 * Math.sin((F - BEATS.s05Night) * 0.12);
+    return {
+      mode: "caliper",
+      handR: [rivetX + sway, rivetY + 0.04, rivetZ - 0.04],
+      handL: [PIPE_B.center[0] + 0.14, PIPE_B.center[1] + PIPE_B.r + 0.04, rivetZ],
+      target: [rivetX + sway, rivetY, rivetZ],
+    };
+  }
+  if (F < 528) {
+    const p = (F - BEATS.s06Craft) * 0.22;
+    return {
+      mode: "chalk",
+      handR: [rivetX + 0.02 * Math.sin(p), rivetY + 0.02 + 0.025 * Math.cos(p), rivetZ - 0.04],
+      handL: [PIPE_B.center[0] + 0.14, PIPE_B.center[1] + PIPE_B.r + 0.04, rivetZ],
+      target: [rivetX, rivetY, rivetZ],
+    };
+  }
+  if (F < 564) {
+    const up = ramp(F, 528, 534);
+    const hit = ramp(F, 538, 540);
+    const rec = ramp(F, 543, 560);
+    const rest: [number, number, number] = [rivetX - 0.05, rivetY + 0.14, rivetZ - 0.06];
+    const wind: [number, number, number] = [rivetX - 0.18, rivetY + 0.34, rivetZ - 0.15];
+    const strike: [number, number, number] = [rivetX - 0.04, rivetY + 0.12, rivetZ - 0.04];
+    const p1 = mix3(rest, wind, up);
+    const p2 = mix3(p1, strike, hit);
+    const handR = mix3(p2, rest, rec * 0.65);
+    return {
+      mode: "hammer",
+      handR,
+      handL: [PIPE_B.center[0] + 0.14, PIPE_B.center[1] + PIPE_B.r + 0.04, rivetZ],
+      target: [rivetX, rivetY, rivetZ],
+    };
+  }
+  const m = ramp(F, 564, 581);
+  const bx = BRAZIER_B.at[0] - 0.14;
+  const by = BRAZIER_B.h + 0.10;
+  const bz = BRAZIER_B.at[1] - 0.06;
+  const handR = mix3([PIPE_B.center[0] + 0.12, rivetY + 0.13, rivetZ - 0.08], [bx, by, bz], m);
+  return {
+    mode: "match",
+    handR,
+    handL: [PIPE_B.center[0] + 0.18, rivetY + 0.04, rivetZ - 0.12],
+    target: [bx + 0.06, by - 0.04, bz + 0.04],
+  };
+}
+
+export function bellowsGripC(F: number): [number, number, number] {
+  const p = clamp((F - BEATS.s08Pump) / 86);
+  const cycle = Math.sin(p * Math.PI * 5.0);
+  const base = HORN_C.leverBase;
+  return [base[0], base[1] + 0.09 * cycle, base[2]];
+}
+
+export function torchGripC(F: number): {
+  handR: [number, number, number];
+  flameTip: [number, number, number];
+  yanked: number;
+} {
+  const yanked = ramp(F, BEATS.yankFrame - 1, BEATS.yankFrame + 2);
+  const underGrip: [number, number, number] = [PIPE_C.at[0] - 0.24, PIPE_C.pipeBaseY - 0.14, PIPE_C.at[1] - 0.06];
+  const awayGrip: [number, number, number] = [TINKER_C[0] - 0.18, 0.96, TINKER_C[1] + 0.16];
+  const jitter = (1 - yanked) * 0.012 * Math.sin(F * 0.25);
+  const handR: [number, number, number] = mix3(
+    [underGrip[0], underGrip[1] + jitter, underGrip[2]],
+    awayGrip,
+    yanked
+  );
+  const underTip: [number, number, number] = [PIPE_C.at[0], PIPE_C.pipeBaseY - 0.03, PIPE_C.at[1]];
+  const awayTip: [number, number, number] = [TINKER_C[0] - 0.34, 1.18, TINKER_C[1] + 0.24];
+  const flameTip = mix3(underTip, awayTip, yanked);
+  return { handR, flameTip, yanked };
+}
+
+// ---------- Pure Camera Path (12 declared cuts, continuous motion, exact loop f1810 == f0) ----------
+export type Shot = { pos: [number, number, number]; target: [number, number, number]; fov: number; roll: number };
+
+export const CUTS = [
+  BEATS.sieveMacro,   // 28:  S01 macro sieve before f40
+  BEATS.pierReveal,   // 76:  S01/S02 pull-back reveal
+  BEATS.s03Turn,      // 227: S03 axial pipe bore
+  BEATS.s04Mock,      // 276: S04 low-angle Smith mockery
+  BEATS.s05Night,     // 438: S05 cross-fade into night window
+  BEATS.s06Craft,     // 490: S06 workbench craft
+  BEATS.s07Dawn,      // 588: S07 cross-fade into dawn pier
+  BEATS.s09Torch,     // 754: S09 tinker torch + false alarm + scoff
+  BEATS.s12Yank,      // 1000: S12 yank torch + humming lanterns + question
+  BEATS.s15Xray,      // 1178: S15-S18 Place D X-ray cutaway
+  BEATS.s19Climax,    // 1555: S19 Place C BIG EXAGGERATION
+  BEATS.s20Loop,      // 1692: S20 Place A loop back to f0
+];
+
+export function activePlace(F: number): PlaceKey {
+  if (F < BEATS.s05Night) return "pierDay";
+  if (F < BEATS.s07Dawn) return "shopNight";
+  if (F < BEATS.s15Xray) return "dawnPier";
+  if (F < BEATS.s19Climax) return "xray";
+  if (F < BEATS.s20Loop) return "dawnPier";
+  return "pierDay";
+}
+
+const F0_POS: [number, number, number] = [-0.38, 1.12, 1.56];
+const F0_TARGET: [number, number, number] = [-0.34, 1.18, 0.28];
+const F0_FOV = 87.7;
+
+export function shortCam(F: number): Shot {
+  if (F < CUTS[0]) {
+    const k = F / CUTS[0];
+    return {
+      pos: mix3(F0_POS, [-0.34, 1.13, 1.34], k),
+      target: mix3(F0_TARGET, [-0.28, 1.19, 0.30], k),
+      fov: mix(F0_FOV, 85.0, k),
+      roll: 0,
+    };
+  }
+  if (F < CUTS[1]) {
+    const k = (F - CUTS[0]) / (CUTS[1] - CUTS[0]);
+    return {
+      pos: mix3([-0.20, 1.36, 1.00], [-0.08, 1.31, 0.88], k),
+      target: mix3([PIPE_A.at[0], 1.18, PIPE_A.at[1]], [PIPE_A.at[0], 1.15, PIPE_A.at[1]], k),
+      fov: mix(100, 96, k),
+      roll: -1.5 * Math.sin(k * Math.PI),
+    };
+  }
+  if (F < CUTS[2]) {
+    const k = (F - CUTS[1]) / (CUTS[2] - CUTS[1]);
+    const slamPush = Math.sin(Math.PI * ramp(F, BEATS.goldSlam - 3, BEATS.goldSlam + 12));
+    const pos = mix3([0.10, 1.15, 2.35], [0.96, 1.22, 1.80], k);
+    pos[2] -= 0.24 * slamPush;
+    return {
+      pos,
+      target: mix3([0.15, 1.05, 0.15], [1.15, 0.98, -0.75], k),
+      fov: mix(87.7, 83.5, k),
+      roll: 0.8 * Math.sin(k * Math.PI),
+    };
+  }
+  if (F < CUTS[3]) {
+    const k = (F - CUTS[2]) / (CUTS[3] - CUTS[2]);
+    return {
+      pos: mix3([PIPE_A.at[0] + 0.24, 1.56, 0.94], [PIPE_A.at[0] + 0.12, 1.46, 0.68], k),
+      target: mix3([PIPE_A.at[0] - 0.42, 0.74, -0.35], [PIPE_A.at[0] - 0.38, 0.72, -0.45], k),
+      fov: mix(104, 96, k),
+      roll: 1.4 * k,
+    };
+  }
+  if (F < CUTS[4]) {
+    const k = (F - CUTS[3]) / (CUTS[4] - CUTS[3]);
+    const talkPush = ramp(F, 368, 418);
+    return {
+      pos: mix3([0.36, 0.68, 1.65], [0.62, 0.88, 1.18], k * 0.6 + 0.4 * talkPush),
+      target: mix3([0.92, 1.08, -0.22], [0.80, 1.15, -0.22], k),
+      fov: mix(87.7, 81.0, talkPush),
+      roll: -1.4 * Math.sin(k * Math.PI),
+    };
+  }
+  if (F < CUTS[5]) {
+    const k = (F - CUTS[4]) / (CUTS[5] - CUTS[4]);
+    return {
+      pos: mix3([200.06, 1.08, 3.25], [199.96, 1.04, 2.52], k),
+      target: mix3([199.92, 1.02, 0.15], [199.88, 1.02, 0.08], k),
+      fov: mix(74, 76, k),
+      roll: 0,
+    };
+  }
+  if (F < CUTS[6]) {
+    const k = (F - CUTS[5]) / (CUTS[6] - CUTS[5]);
+    const hitZoom = Math.sin(Math.PI * ramp(F, BEATS.hammerHit - 2, BEATS.hammerHit + 10));
+    const matchPan = ramp(F, 554, 586);
+    const pos = mix3([199.38, 1.12, 1.24], [200.42, 1.08, 1.18], matchPan);
+    pos[2] -= 0.14 * k + 0.22 * hitZoom;
+    return {
+      pos,
+      target: mix3([199.88, 0.94, 0.36], [200.34, 0.94, 0.38], matchPan),
+      fov: mix(90, 83, k) - 4 * hitZoom,
+      roll: 1.6 * hitZoom,
+    };
+  }
+  if (F < CUTS[7]) {
+    const k = (F - CUTS[6]) / (CUTS[7] - CUTS[6]);
+    const pumpTrack = ramp(F, BEATS.s08Pump - 18, BEATS.wetSqueak);
+    const squeakPush = Math.sin(Math.PI * ramp(F, BEATS.wetSqueak - 3, BEATS.wetSqueak + 10));
+    const drift = k * 0.35;
+    const pos = mix3([400.10, 1.65 - 0.18 * k, 3.40 - drift], [398.95, 0.98, 1.68], pumpTrack);
+    pos[2] -= 0.18 * squeakPush;
+    return {
+      pos,
+      target: mix3([399.95, 1.15 - 0.08 * k, -0.35], [398.92, 0.98, 0.14], pumpTrack),
+      fov: mix(88.5, 83.0, k) - 4 * squeakPush,
+      roll: -1.1 * Math.sin(k * Math.PI),
+    };
+  }
+  if (F < CUTS[8]) {
+    const holdA = BEATS.nothingHold[0];
+    const holdB = BEATS.nothingHold[1];
+    const fEff = F < holdA ? F : F <= holdB ? holdA : F - (holdB - holdA);
+    const kEff = (fEff - CUTS[7]) / (CUTS[8] - CUTS[7] - (holdB - holdA));
+    const panSmith = ramp(fEff, BEATS.s11Mock2 - 12, BEATS.s11Mock2 + 24);
+    const pos = mix3([400.28, 0.96, 1.54], [399.30, 1.02, 1.48], panSmith);
+    pos[0] -= 0.14 * kEff * (1 - panSmith);
+    pos[2] -= 0.32 * kEff;
+    return {
+      pos,
+      target: mix3([400.90, 1.02, 0.28], [399.20, 1.12, -0.65], panSmith + 0.08 * kEff),
+      fov: mix(89.0, 82.5, kEff),
+      roll: 0.9 * Math.sin(kEff * Math.PI),
+    };
+  }
+  if (F < CUTS[9]) {
+    const k = (F - CUTS[8]) / (CUTS[9] - CUTS[8]);
+    const yankZoom = Math.sin(Math.PI * ramp(F, BEATS.yankFrame - 2, BEATS.yankFrame + 12));
+    const trackLant = ramp(F, BEATS.s13Lanterns - 4, BEATS.s14Question - 6);
+    const cuTink = ramp(F, BEATS.s14Question - 4, BEATS.s15Xray - 2);
+    const p1 = mix3([399.85, 1.04, 1.32], [399.78, 1.08, 0.72], trackLant);
+    const pos = mix3(p1, [400.42, 1.14, 1.14], cuTink);
+    pos[2] -= 0.18 * yankZoom + 0.08 * k;
+    const t1 = mix3([400.62, 1.00, 0.18], [399.65, 1.05, -0.82], trackLant);
+    const target = mix3(t1, [400.48, 1.18, 0.10], cuTink);
+    return {
+      pos,
+      target,
+      fov: mix(91, 78, cuTink) - 5 * yankZoom,
+      roll: 1.5 * yankZoom,
+    };
+  }
+  if (F < CUTS[10]) {
+    const k = (F - CUTS[9]) / (CUTS[10] - CUTS[9]);
+    const zoomMesh = ramp(F, BEATS.s16Squeeze - 10, BEATS.s17Swing);
+    const pullFull = ramp(F, BEATS.s17Swing, BEATS.s18Thunder);
+    const blastPush = ramp(F, BEATS.s18Thunder, BEATS.s19Climax);
+    const p1 = mix3([600.0, 1.55, 3.05], [600.0, 1.12, 1.95], zoomMesh);
+    const p2 = mix3(p1, [600.0, 1.65, 3.25], pullFull);
+    const pos = mix3(p2, [600.0, 0.95, 2.05], blastPush);
+    pos[0] += 0.12 * Math.sin(k * Math.PI);
+    const t1 = mix3([600.0, 1.45, 0.0], [600.0, 1.02, 0.0], zoomMesh);
+    const t2 = mix3(t1, [600.0, 1.60, 0.0], pullFull);
+    const target = mix3(t2, [600.0, 2.25, 0.0], blastPush);
+    return {
+      pos,
+      target,
+      fov: mix(mix(87.7, 96, zoomMesh), 108, blastPush),
+      roll: 1.6 * Math.sin(k * Math.PI * 2),
+    };
+  }
+  if (F < CUTS[11]) {
+    const k = (F - CUTS[10]) / (CUTS[11] - CUTS[10]);
+    const shakeEnv = F >= BEATS.bigBlast && F <= BEATS.bigBlast + 12 ? 1 - (F - BEATS.bigBlast) / 12 : 0;
+    const shakeY = 0.09 * shakeEnv * Math.sin((F - BEATS.bigBlast) * 2.4);
+    const followHorn = ramp(F, BEATS.lanternShatter, BEATS.s20Loop - 6);
+    const pos = mix3([399.95, 0.72, 2.68], [399.65, 0.84, 2.25], k);
+    pos[1] += shakeY;
+    const target = mix3([400.05, 1.08, 0.15], [399.15, 2.85, -0.45], followHorn);
+    target[1] += shakeY * 0.5;
+    return {
+      pos,
+      target,
+      fov: mix(87.7, 98.0, followHorn),
+      roll: 2.2 * Math.sin(k * Math.PI) * (1 - followHorn),
+    };
+  }
+  const k = clamp((F - CUTS[11]) / (FRAMES - CUTS[11]));
+  return {
+    pos: mix3([-0.46, 1.12, 1.88], F0_POS, k),
+    target: mix3([-0.40, 1.18, 0.24], F0_TARGET, k),
+    fov: mix(89.5, F0_FOV, k),
+    roll: 0,
   };
 }

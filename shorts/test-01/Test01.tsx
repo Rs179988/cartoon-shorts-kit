@@ -1,4 +1,4 @@
-// test-01 · THE SHORT: "The Glass Teardrop That Beat Iron" (~60.6 s, 1080x1920 @ 30 fps).
+// test-01 · THE SHORT: "The Stovepipe That Roared Like Thunder" (~60.3 s, 1080x1920 @ 30 fps).
 // 2D card characters in 4 painted 3D places, word-by-word subtitles from Gemini-aligned words_en.json, manual VO audio.
 import React, { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { AbsoluteFill, Audio, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
@@ -25,8 +25,8 @@ const Inner: React.FC<{ skeleton: boolean }> = ({ skeleton }) => {
   const { camera, scene, gl, advance, invalidate } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
   const W = useMemo(() => mountWorld(scene, gl), [scene, gl]);
-
   const [handle] = useState(() => delayRender("test-01 skies and textures"));
+
   useEffect(() => {
     (async () => {
       try {
@@ -60,7 +60,7 @@ const Inner: React.FC<{ skeleton: boolean }> = ({ skeleton }) => {
   // 2) Update world sets, lights, props & animations
   const e = W.update(F, cam);
 
-  // 3) Build active 2D card characters in local D space
+  // 3) Build active 2D card characters in local D space & snap handheld tools 1:1 to solved joints
   const camD = W.chars.worldToLocal(cam.position.clone());
   const qInv = W.chars.getWorldQuaternion(new THREE.Quaternion()).invert();
   const keyD = new THREE.Vector3(...e.character.key.dir).applyQuaternion(qInv);
@@ -75,11 +75,13 @@ const Inner: React.FC<{ skeleton: boolean }> = ({ skeleton }) => {
   useLayoutEffect(() => {
     const actors = activeCast(F);
     const gs = actors.map((c) => {
-      const g = buildCharacter(c.pose, c.style, env);
+      const g = buildCharacter(c.pose, c.cast.style, env);
+      g.userData.actorId = c.id;
       if (skeleton) addSkeletonOverlay(g);
       return g;
     });
     gs.forEach((g) => W.chars.add(g));
+    W.syncTools(F);
     W.siteLight(W.chars, e, F);
     invalidate();
     return () => {
@@ -97,7 +99,9 @@ const Inner: React.FC<{ skeleton: boolean }> = ({ skeleton }) => {
 const Captions: React.FC = () => {
   const F = useCurrentFrame();
   const t = F / FPS;
-  const word = WORDS_EN.find((w) => t >= w.a && t < w.b + 0.04) ?? WORDS_EN.find((w, i) => t >= w.a && (i === WORDS_EN.length - 1 || t < WORDS_EN[i + 1].a));
+  const word =
+    WORDS_EN.find((w) => t >= w.a && t < w.b + 0.04) ??
+    WORDS_EN.find((w, i) => t >= w.a && (i === WORDS_EN.length - 1 || t < WORDS_EN[i + 1].a));
   if (!word) return null;
   const clean = word.w.replace(/^["']|["']$/g, "");
   return (
@@ -129,18 +133,20 @@ const Captions: React.FC = () => {
 /** Brief 6 f dark-blue blend across day->night & night->dawn jumps, plus 2 f ignition flash on BIG EXAGGERATION */
 const Transitions: React.FC = () => {
   const F = useCurrentFrame();
-  // 6 f time-jump blend around f414 (day->night) and f619 (night->dawn)
   let darkAlpha = 0;
   for (const cut of [BEATS.s05Night, BEATS.s07Dawn]) {
     const d = Math.abs(F - cut);
-    if (d <= 3) darkAlpha = Math.max(darkAlpha, (1 - d / 3.5) * 0.55);
+    if (d <= 3) darkAlpha = Math.max(darkAlpha, (1 - d / 3.5) * 0.52);
   }
-  // 2 f ignition flash right at bigBlast
-  const flashAlpha = F === BEATS.bigBlast || F === BEATS.bigBlast + 1 ? 0.65 : 0;
+  const flashAlpha = F === BEATS.bigBlast || F === BEATS.bigBlast + 1 ? 0.58 : 0;
   return (
     <>
-      {darkAlpha > 0.01 && <AbsoluteFill style={{ backgroundColor: `rgba(22, 34, 68, ${darkAlpha.toFixed(3)})`, pointerEvents: "none" }} />}
-      {flashAlpha > 0.01 && <AbsoluteFill style={{ backgroundColor: `rgba(255, 255, 255, ${flashAlpha})`, pointerEvents: "none" }} />}
+      {darkAlpha > 0.01 && (
+        <AbsoluteFill style={{ backgroundColor: `rgba(22, 34, 68, ${darkAlpha.toFixed(3)})`, pointerEvents: "none" }} />
+      )}
+      {flashAlpha > 0.01 && (
+        <AbsoluteFill style={{ backgroundColor: `rgba(255, 232, 168, ${flashAlpha})`, pointerEvents: "none" }} />
+      )}
     </>
   );
 };
@@ -156,7 +162,6 @@ export const Test01: React.FC<Test01Props> = ({ skeleton, captions = true, audio
     >
       <Inner skeleton={skeleton ?? skeletonDebugDefault()} />
     </ThreeCanvas>
-    {/* Very soft vignette (corner/centre ~0.95 per look_and_light.md §4) */}
     <AbsoluteFill
       style={{
         background: "radial-gradient(ellipse 84% 76% at 50% 48%, rgba(0,0,0,0) 68%, rgba(28,22,36,0.16) 100%)",

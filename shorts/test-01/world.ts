@@ -1,727 +1,904 @@
-// test-01 · WORLD: four complete painted 3D sets at 200 m offsets (Glass Shop Day, Midnight Furnace, Dawn Courtyard, X-Ray Cutaway).
+// test-01 · WORLD: 4 painted 3D places (Place A Day Pier, Place B Night Shop, Place C Dawn Pier, Place D X-ray Cutaway)
+// + 1:1 solved-joint handheld tool attachment (W.syncTools) so zero props ever float.
 import * as THREE from "three";
 import { staticFile } from "remotion";
+import { Sea } from "../../kit/sea";
 import { Builder } from "../../kit/builder";
-import { texBase, texturesReady } from "../../kit/materials";
-import { paintedWood, paintedMetal, paintedStone, flatPaint } from "../../kit/painted_wood";
+import { flatPaint, paintedMetal, paintedStone, paintedWood } from "../../kit/painted_wood";
+import { Ropes, ropeMat, ropeTime } from "../../kit/rope";
 import { cloth, sailDrawing, type Cloth } from "../../kit/cloth";
-import { Ropes, ropeMat } from "../../kit/rope";
-import { inkOutline } from "../../kit/ink";
-import { contactShadow } from "../../kit/light";
+import { inkOutline, INK } from "../../kit/ink";
+import { texBase, texturesReady } from "../../kit/materials";
 import { applySiteLight, type Lamp } from "../../kit/character/paint";
-import { mountLights } from "./lights";
+import { type Joints } from "../../kit/character/skeleton";
+import { mountLights, skyUrls, type Lights, type PointLamp } from "./lights";
 import {
-  ANVIL_C, BARREL_A, BARREL_B, BEATS, D_SCALE, PLACE_X, POS_A, POS_C, placeAt, type PlaceId,
+  BEATS,
+  BENCH_A,
+  BENCH_B,
+  BLEACHER_C,
+  BRAZIER_B,
+  CRATE_A,
+  D_SCALE,
+  FRAMES,
+  HORN_A,
+  HORN_C,
+  PIPE_A,
+  PIPE_B,
+  MERCHANT_C,
+  PIPE_C,
+  PLACES,
+  activePlace,
+  bellowsGripC,
+  craftGripB,
+  sieveGripA,
+  torchGripC,
+  type PlaceKey,
 } from "./layout";
 import {
-  makeAnvil, makeBlowpipe, makeCutawayTeardrop, makeFlyingHat, makeSign, makeSledgehammer, makeTeardrop, makeWaterBarrel, type CutawayRig,
+  makeBench,
+  makeBleacher,
+  makeBrazier,
+  makeCaliper,
+  makeChalk,
+  makeFoghorn,
+  makeGlassLantern,
+  makeGoldCrate,
+  makeLighthouse,
+  makeMatch,
+  makePipeStand,
+  makePitchTorch,
+  makeRivetingHammer,
+  makeSign,
+  makeStovepipe,
+  makeWireSieve,
 } from "./props";
 
-const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
-const smooth = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t); };
+const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+const smooth = (t: number) => t * t * (3 - 2 * t);
+const ramp = (F: number, f0: number, f1: number) => smooth(clamp((F - f0) / Math.max(1, f1 - f0)));
 
-/** Build a brick glass furnace with glowing fire chamber & live point light */
-function buildFurnace(seed = 1): { group: THREE.Group; fire: THREE.Mesh; glowLight: THREE.PointLight } {
-  const B = new Builder();
-  const brick = paintedStone({ base: "#a4523a", metres: 2.2, cracks: 0.45, seed });
-  const trim = paintedStone({ base: "#6c5d58", metres: 2.0, cracks: 0.3, seed: seed + 5 });
-  const iron = paintedMetal("#2d3442", { rough: 0.42, metal: 0.6 });
+export type World = ReturnType<typeof mountWorld>;
 
-  B.box(1.9, 1.45, 1.4, brick, 0, 0.725, 0, 0.04);
-  B.cyl(0.65, 1.65, brick, 0, 2.25, -0.1, [0, 0, 0], 14, 0.38);
-  B.box(2.05, 0.14, 1.52, trim, 0, 1.48, 0, 0.03);
-  // Iron arch surround
-  B.box(0.86, 0.09, 0.12, iron, 0, 1.08, 0.70, 0.02);
-  B.box(0.10, 0.62, 0.12, iron, -0.40, 0.78, 0.70, 0.015);
-  B.box(0.10, 0.62, 0.12, iron, 0.40, 0.78, 0.70, 0.015);
-
-  const group = B.done(true);
-  inkOutline(group, { width: 1.8 });
-
-  const fire = new THREE.Mesh(
-    new THREE.BoxGeometry(0.72, 0.56, 0.20),
-    new THREE.MeshBasicMaterial({ color: "#ff8c24", toneMapped: false })
-  );
-  fire.position.set(0, 0.78, 0.62);
-  group.add(fire);
-
-  const glowLight = new THREE.PointLight("#ff8a28", 12, 9, 1.6);
-  glowLight.position.set(0, 0.86, 1.05);
-  group.add(glowLight);
-
-  return { group, fire, glowLight };
-}
-
-/** Build a wooden shelf stocked with saturated cobalt/teal/amber hand-blown glass bottles */
-function buildBottleShelf(seed = 3): THREE.Group {
-  const B = new Builder();
-  const wood = paintedWood({ base: "#7c5032", width: 0.16, grain: 0.45, seed });
-  B.box(1.5, 0.07, 0.34, wood, 0, 1.25, 0, 0.012);
-  B.box(1.5, 0.07, 0.34, wood, 0, 1.85, 0, 0.012);
-  B.box(0.08, 0.72, 0.30, wood, -0.68, 1.55, 0, 0.01);
-  B.box(0.08, 0.72, 0.30, wood, 0.68, 1.55, 0, 0.01);
-
-  const colors = ["#2688e8", "#18b8a8", "#f0a424", "#e44c3c", "#2d68d4", "#24c48a"];
-  for (let row = 0; row < 2; row++) {
-    const y = row === 0 ? 1.285 : 1.885;
-    for (let i = 0; i < 6; i++) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: colors[(i + row * 2) % colors.length],
-        roughness: 0.14,
-        metalness: 0.1,
-      });
-      const h = 0.22 + ((i * 3 + row) % 3) * 0.06;
-      const x = -0.54 + i * 0.215;
-      B.cyl(0.062, h, mat, x, y + h / 2, 0.02, [0, 0, 0], 10, 0.048);
-      B.cyl(0.022, 0.07, mat, x, y + h + 0.035, 0.02, [0, 0, 0], 8, 0.022);
-    }
-  }
-  const g = B.done(true);
-  inkOutline(g, { width: 1.4 });
-  return g;
+function contactShadow(parent: THREE.Object3D, x: number, y: number, z: number, rx: number, rz: number, opacity = 0.45) {
+  const geo = new THREE.CircleGeometry(1, 20);
+  geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    color: "#1b1628",
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.scale.set(rx, 1, rz);
+  m.userData.noInk = true;
+  parent.add(m);
+  return m;
 }
 
 export const mountWorld = (scene: THREE.Scene, gl: THREE.WebGLRenderer) => {
+  texBase(staticFile("tex/"));
   gl.toneMapping = THREE.NeutralToneMapping;
   gl.toneMappingExposure = 1.0;
+  gl.localClippingEnabled = true;
 
-  texBase(staticFile("tex/"));
-  const lights = mountLights(scene, gl);
-  const cloths: Cloth[] = [];
-  
-  const placeGroups: Record<PlaceId, THREE.Group> = {
-    shopDay: new THREE.Group(),
-    furnaceNight: new THREE.Group(),
-    courtyardDawn: new THREE.Group(),
-    cutaway: new THREE.Group(),
+  const root = new THREE.Group();
+  const L: Lights = mountLights(scene, gl);
+  const sea = new Sea(root);
+  scene.add(root);
+
+  const placeGroups: Record<PlaceKey, THREE.Group> = {
+    pierDay: new THREE.Group(),
+    shopNight: new THREE.Group(),
+    dawnPier: new THREE.Group(),
+    xray: new THREE.Group(),
   };
+  placeGroups.pierDay.position.set(PLACES.pierDay.x, 0, 0);
+  placeGroups.shopNight.position.set(PLACES.shopNight.x, 0, 0);
+  placeGroups.dawnPier.position.set(PLACES.dawnPier.x, 0, 0);
+  placeGroups.xray.position.set(PLACES.xray.x, 0, 0);
+  root.add(placeGroups.pierDay, placeGroups.shopNight, placeGroups.dawnPier, placeGroups.xray);
 
-  (Object.keys(placeGroups) as PlaceId[]).forEach((id) => {
-    placeGroups[id].position.set(PLACE_X[id], 0, 0);
-    scene.add(placeGroups[id]);
-  });
-
-  // Character container group scaled by D_SCALE, repositioned to active place X each frame
-  const chars = new THREE.Group();
-  chars.scale.setScalar(D_SCALE);
-  scene.add(chars);
+  const cloths: Cloth[] = [];
 
   // =========================================================================
-  // PLACE A (x = 0): GLASS SHOP DAY (Hook S01–S04 + Loop S20)
+  // PLACE A (x = 0): SUNLIT HARBOR PIER (S01-S04 + S20 Loop)
   // =========================================================================
-  const gA = placeGroups.shopDay;
+  const gA = placeGroups.pierDay;
   {
-    const cobble = paintedStone({ base: "#7e8a9c", metres: 4.5, cracks: 0.55, seed: 10 });
-    const plaster = flatPaint("#e4ded2", 0.78);
-    const beam = paintedWood({ base: "#6e462b", width: 0.16, grain: 0.5, seed: 14 });
-    const tealTrim = flatPaint("#1a7c8c", 0.62);
+    const cobble = paintedStone({ base: "#7c8899", metres: 3.4, cracks: 2.2, seed: 12 });
+    const plank = paintedWood({ base: "#9b6434", metres: 2.6, box: true, width: 0.22, len: 0, nails: true });
+    const beam = paintedWood({ base: "#653e20", metres: 1.5, box: true, width: 0.14, len: 0, nails: true });
     const B = new Builder();
 
-    // Cobblestone ground + raised curb + scattered foreground stones
-    B.box(16, 0.2, 16, cobble, 0, -0.1, 0, 0);
-    // Back workshop facade (clean saturated plaster + warm timber beams + teal doorway)
-    B.box(10, 4.6, 0.35, plaster, 0, 2.3, -2.55, 0.02);
-    B.box(0.24, 4.6, 0.42, beam, -3.2, 2.3, -2.45, 0.02);
-    B.box(0.24, 4.6, 0.42, beam, -1.1, 2.3, -2.45, 0.02);
-    B.box(0.24, 4.6, 0.42, beam, 1.6, 2.3, -2.45, 0.02);
-    B.box(0.24, 4.6, 0.42, beam, 3.6, 2.3, -2.45, 0.02);
-    B.box(10.2, 0.26, 0.46, beam, 0, 3.35, -2.42, 0.02);
-    // Teal doorway arch frame on left
-    B.box(1.5, 2.4, 0.16, flatPaint("#1c2b3c", 0.8), -2.15, 1.2, -2.35, 0.01);
-    B.box(1.75, 0.16, 0.24, tealTrim, -2.15, 2.46, -2.32, 0.02);
-    // Side stone garden wall & foreground timber post (frames shots on edge)
-    B.box(0.42, 2.1, 8, cobble, -4.4, 1.05, 0.5, 0.03);
-    B.box(0.42, 2.1, 8, cobble, 4.4, 1.05, 0.5, 0.03);
-    B.box(0.22, 1.3, 0.22, beam, 2.35, 0.65, 1.35, 0.02);
-    // Wooden workbench on right
-    B.box(1.5, 0.10, 0.72, beam, 2.3, 0.88, -1.35, 0.02);
-    B.box(0.10, 0.88, 0.10, beam, 1.65, 0.44, -1.05, 0.01);
-    B.box(0.10, 0.88, 0.10, beam, 2.95, 0.44, -1.05, 0.01);
-    B.box(0.10, 0.88, 0.10, beam, 1.65, 0.44, -1.65, 0.01);
-    B.box(0.10, 0.88, 0.10, beam, 2.95, 0.44, -1.65, 0.01);
+    // Stone quay + wooden pier deck
+    B.box(10.0, 0.85, 8.2, cobble, 0, -0.425, -1.6, 0.03);
+    B.box(7.8, 0.14, 4.4, plank, 0.2, -0.07, 1.0, 0.015);
+    // Pilings & wooden bollards
+    for (const px of [-2.8, 0.2, 3.2]) {
+      B.cyl(0.16, 2.4, beam, px, -0.75, 3.15, [0, 0, 0], 12);
+    }
+    B.cyl(0.11, 0.65, beam, -1.95, 0.32, 1.85, [0, 0, 0], 10);
+    B.cyl(0.11, 0.65, beam, 2.35, 0.32, 1.85, [0, 0, 0], 10);
+    // Dockside warehouse facade far left/back
+    B.box(3.8, 3.6, 0.45, paintedStone({ base: "#b89f82", metres: 3, cracks: 1.5, seed: 3 }), -1.9, 1.8, -3.4, 0.03);
+    B.box(4.2, 0.28, 0.75, paintedWood({ base: "#2f4e6d", metres: 2, box: true, width: 0.2, len: 0 }), -1.9, 3.7, -3.35, 0.02);
 
-    const staticA = B.done(true);
-    gA.add(staticA);
+    gA.add(B.done(true));
+    gA.add(new Ropes().rope([-1.95, 0.56, 1.85], [2.35, 0.56, 1.85], { sag: 0.14, r: 0.022 }).mesh(ropeMat("#c8a268")));
   }
-  const furnA = buildFurnace(1);
-  furnA.group.position.set(-2.5, 0, -1.4);
-  furnA.group.rotation.y = 0.48;
-  gA.add(furnA.group);
 
-  const shelfA = buildBottleShelf(3);
-  shelfA.position.set(0.35, 0, -2.2);
-  gA.add(shelfA);
+  const benchA = makeBench(BENCH_A.w, BENCH_A.d, BENCH_A.h);
+  benchA.position.set(BENCH_A.at[0], 0, BENCH_A.at[1]);
+  gA.add(benchA);
+  contactShadow(gA, BENCH_A.at[0], 0.008, BENCH_A.at[1], 0.40, 0.32, 0.42);
 
-  const barrelA = makeWaterBarrel(BARREL_A.radius, BARREL_A.height, 11);
-  barrelA.group.position.set(BARREL_A.at[0], 0, BARREL_A.at[1]);
-  gA.add(barrelA.group);
-  contactShadow(gA, BARREL_A.at[0], 0.01, BARREL_A.at[1], 0.52, 0.52, 0.5);
+  const pipeA = makeStovepipe(PIPE_A.h, PIPE_A.r, { innerMesh: true });
+  pipeA.position.set(PIPE_A.at[0], PIPE_A.baseY, PIPE_A.at[1]);
+  gA.add(pipeA);
 
-  // Signs in Place A (emissive English)
-  const signGlassShop = makeSign("GLASS SHOP", 1.85, 0.46, "#184664", "#fff6dc", "#f2b92e");
-  signGlassShop.position.set(-0.35, 3.68, -2.15);
-  gA.add(signGlassShop);
+  const wireSieveA = makeWireSieve();
+  gA.add(wireSieveA);
 
-  const signHotA = makeSign("HOT GLASS", 1.25, 0.34, "#7a241c", "#ffe9b8", "#ff9a2e");
-  signHotA.position.set(-2.45, 1.95, -0.78);
-  signHotA.rotation.y = 0.48;
-  gA.add(signHotA);
+  const hornA = makeFoghorn();
+  hornA.g.position.set(HORN_A.at[0], 0, HORN_A.at[1]);
+  hornA.g.rotation.y = Math.PI;
+  gA.add(hornA.g);
+  contactShadow(gA, HORN_A.at[0], 0.008, HORN_A.at[1], 0.55, 0.36, 0.48);
 
-  const signBetA = makeSign("BET: 1 FORGE", 1.45, 0.40, "#242c44", "#ffe478", "#e85438");
-  signBetA.position.set(2.3, 1.48, -1.35);
-  signBetA.rotation.y = -0.35;
-  gA.add(signBetA);
+  const crateA = makeGoldCrate(CRATE_A.w, CRATE_A.d, CRATE_A.h);
+  crateA.g.position.set(CRATE_A.at[0], 0, CRATE_A.at[1]);
+  gA.add(crateA.g);
+  contactShadow(gA, CRATE_A.at[0], 0.008, CRATE_A.at[1], 0.42, 0.34, 0.45);
 
-  // Fluttering cloth awning banner & rope in Place A
+  const signPrizeA = makeSign("10 GOLD BARS", { w: 1.48, h: 0.36, bg: "#1f3758", fg: "#fff0be", border: "#f0b42c" });
+  signPrizeA.position.set(CRATE_A.at[0], 1.72, CRATE_A.at[1] - 0.85);
+  signPrizeA.rotation.y = -0.20;
+  gA.add(signPrizeA);
+
+  const signContestA = makeSign("DAWN HORN CONTEST", { w: 1.85, h: 0.42, bg: "#194366", fg: "#fff6dd", border: "#eb6a38" });
+  signContestA.position.set(-1.35, 2.55, -2.95);
+  gA.add(signContestA);
+
   const bannerA = cloth({
-    corners: [[-1.0, 3.25], [1.6, 3.25], [1.6, 2.48], [-1.0, 2.48]],
-    drawing: sailDrawing({ color: "#e85432", seam: "#9e2b18", cloths: 5 }),
+    corners: [[-0.2, 3.1], [2.4, 3.1], [2.4, 2.38], [-0.2, 2.38]],
+    drawing: sailDrawing({ color: "#e65b32", seam: "#962a16", cloths: 5 }),
     belly: 0.14,
-    wind: 0.7,
+    wind: 0.75,
   });
-  bannerA.position.set(0, 0, -2.18);
+  bannerA.position.set(0, 0, -3.15);
   gA.add(bannerA);
   cloths.push(bannerA);
 
-  gA.add(new Ropes().rope([-2.9, 3.22, -2.30], [2.4, 3.22, -2.30], { sag: 0.16, r: 0.018 }).mesh(ropeMat("#c9a46a")));
-
-  // Interactive props in Place A: blowpipe, falling molten drop, smith's sledgehammer, drifting sky gulls
-  const blowpipeA = makeBlowpipe();
-  gA.add(blowpipeA.group);
-  const fallingDropA = makeTeardrop(1.25, "molten");
-  gA.add(fallingDropA);
-  const hammerA = makeSledgehammer();
-  gA.add(hammerA);
-
-  const gullsA: THREE.Group[] = [];
-  for (let i = 0; i < 3; i++) {
-    const g = new THREE.Group();
-    const wMat = flatPaint("#ffffff", 0.6);
-    const lW = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.14), wMat);
-    const rW = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.14), wMat);
-    lW.position.x = -0.2;
-    rW.position.x = 0.2;
-    g.add(lW, rW);
-    g.position.set(-3 + i * 2.4, 5.2 + i * 0.5, -6.5);
-    gA.add(g);
-    gullsA.push(g);
-  }
+  const lighthouseA = makeLighthouse(11.5);
+  lighthouseA.position.set(-7.5, -0.4, -21.0);
+  gA.add(lighthouseA);
 
   // =========================================================================
-  // PLACE B (x = 200): MIDNIGHT GLASS FURNACE (S05–S06, CLOSED INTERIOR!)
+  // PLACE B (x = 200): MIDNIGHT WORKSHOP BESIDE LIGHTHOUSE (S05-S06)
   // =========================================================================
-  const gB = placeGroups.furnaceNight;
+  const gB = placeGroups.shopNight;
   {
-    const floorStone = paintedStone({ base: "#3d4c68", metres: 3.5, cracks: 0.5, seed: 22 });
-    const wallStone = paintedStone({ base: "#324464", metres: 3.2, cracks: 0.45, seed: 25 });
-    const timber = paintedWood({ base: "#5a3c28", width: 0.16, grain: 0.55, seed: 29 });
+    const floorStone = paintedStone({ base: "#3e4e6e", metres: 3.4, cracks: 1.5, seed: 22 });
+    const wallStone = paintedStone({ base: "#344769", metres: 3.0, cracks: 1.4, seed: 25 });
+    const timber = paintedWood({ base: "#603f29", width: 0.16, grain: 0.55, seed: 29 });
     const B = new Builder();
 
-    // Fully enclosed stone room (floor, ceiling, back wall, left/right walls — ZERO sky leaks!)
-    B.box(9, 0.2, 9, floorStone, 0, -0.1, 0, 0);
-    B.box(9, 0.24, 9, timber, 0, 4.1, 0, 0);
-    B.box(9, 4.2, 0.35, wallStone, 0, 2.1, -2.4, 0);
-    B.box(0.35, 4.2, 9, wallStone, -3.4, 2.1, 0, 0);
-    B.box(0.35, 4.2, 9, wallStone, 3.4, 2.1, 0, 0);
-    // Overhead rafters
-    for (const z of [-1.4, 0.0, 1.4]) B.box(7.0, 0.20, 0.22, timber, 0, 3.85, z, 0.02);
+    // Floor & ceiling
+    B.box(8.8, 0.20, 8.2, floorStone, 0, -0.10, 0, 0);
+    B.box(8.8, 0.24, 8.2, timber, 0, 3.95, 0, 0);
+    for (const z of [-1.2, 0.2, 1.4]) B.box(7.2, 0.18, 0.20, timber, 0, 3.72, z, 0.02);
 
-    // Front wall with open paned window frame at z = 2.85 (camera looks THROUGH window in S05, then enters!)
-    B.box(3.2, 4.2, 0.28, wallStone, -2.85, 2.1, 2.85, 0);
-    B.box(3.2, 4.2, 0.28, wallStone, 2.85, 2.1, 2.85, 0);
-    B.box(2.7, 0.82, 0.28, wallStone, 0, 0.41, 2.85, 0);
-    B.box(2.7, 1.5, 0.28, wallStone, 0, 3.45, 2.85, 0);
-    // Window frame & mullions (framing edges cleanly without sweeping face)
-    B.box(2.6, 0.09, 0.14, timber, 0, 0.84, 2.85, 0.01);
-    B.box(2.6, 0.09, 0.14, timber, 0, 2.68, 2.85, 0.01);
-    B.box(0.08, 1.85, 0.14, timber, -1.25, 1.76, 2.85, 0.01);
-    B.box(0.08, 1.85, 0.14, timber, 1.25, 1.76, 2.85, 0.01);
+    // Side walls
+    B.box(0.35, 4.0, 8.2, wallStone, -3.1, 2.0, 0, 0);
+    B.box(0.35, 4.0, 8.2, wallStone, 3.1, 2.0, 0, 0);
 
-    // Workbench with glass tools
-    B.box(1.7, 0.10, 0.72, timber, 1.55, 0.86, -1.45, 0.02);
-    B.box(0.10, 0.86, 0.10, timber, 0.82, 0.43, -1.18, 0.01);
-    B.box(0.10, 0.86, 0.10, timber, 2.28, 0.43, -1.18, 0.01);
+    // Back wall with framed rear window looking out at the glowing lighthouse
+    B.box(2.4, 4.0, 0.32, wallStone, -2.1, 2.0, -2.35, 0);
+    B.box(2.6, 4.0, 0.32, wallStone, 2.2, 2.0, -2.35, 0);
+    B.box(2.2, 1.15, 0.32, wallStone, 0.05, 0.57, -2.35, 0);
+    B.box(2.2, 1.25, 0.32, wallStone, 0.05, 3.38, -2.35, 0);
+    B.box(1.9, 0.08, 0.18, timber, 0.05, 1.16, -2.35, 0.01);
+    B.box(1.9, 0.08, 0.18, timber, 0.05, 2.74, -2.35, 0.01);
+    B.box(0.07, 1.56, 0.16, timber, 0.05, 1.95, -2.35, 0.01);
+
+    // Front wall at z = 1.82 with wide paned window opening (camera looks cleanly through in S05, then enters!)
+    B.box(2.5, 4.0, 0.24, wallStone, -2.55, 2.0, 1.82, 0);
+    B.box(2.5, 4.0, 0.24, wallStone, 2.55, 2.0, 1.82, 0);
+    B.box(2.6, 0.64, 0.24, wallStone, 0, 0.32, 1.82, 0);
+    B.box(2.6, 1.50, 0.24, wallStone, 0, 3.25, 1.82, 0);
+    // Window frame edges (leaving center wide open so S05 never blocks character view)
+    B.box(2.6, 0.08, 0.14, timber, 0, 0.64, 1.82, 0.01);
+    B.box(2.6, 0.08, 0.14, timber, 0, 2.48, 1.82, 0.01);
+    B.box(0.08, 1.84, 0.14, timber, -1.26, 1.56, 1.82, 0.01);
+    B.box(0.08, 1.84, 0.14, timber, 1.26, 1.56, 1.82, 0.01);
 
     gB.add(B.done(true));
   }
-  const furnB = buildFurnace(2);
-  furnB.group.position.set(-1.55, 0, -1.15);
-  furnB.group.rotation.y = 0.58;
-  gB.add(furnB.group);
 
-  const shelfB = buildBottleShelf(8);
-  shelfB.position.set(1.4, 0, -2.05);
-  gB.add(shelfB);
+  const benchB = makeBench(BENCH_B.w, BENCH_B.d, BENCH_B.h);
+  benchB.position.set(BENCH_B.at[0] - PLACES.shopNight.x, 0, BENCH_B.at[1]);
+  gB.add(benchB);
 
-  const barrelB = makeWaterBarrel(BARREL_B.radius, BARREL_B.height, 21);
-  barrelB.group.position.set(BARREL_B.at[0], 0, BARREL_B.at[1]);
-  gB.add(barrelB.group);
+  // Offset x by +0.07 so the 1/4-length chalk mark & copper rivets sit right at craftGripB's rivetX (-0.16)
+  const pipeB = makeStovepipe(PIPE_B.len, PIPE_B.r, { horizontal: true, chalkMark: true, innerMesh: true });
+  pipeB.position.set(PIPE_B.center[0] - PLACES.shopNight.x + 0.07, PIPE_B.center[1], PIPE_B.center[2]);
+  gB.add(pipeB);
 
-  // Swaying hanging oil lantern (practical warm light #2 at night!)
-  const lanternPivotB = new THREE.Group();
-  lanternPivotB.position.set(0.35, 3.75, 0.2);
-  const lanChain = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1.35, 6), paintedMetal("#2a3242"));
-  lanChain.position.y = -0.68;
-  const lanBody = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.09, 0.24, 8),
-    new THREE.MeshBasicMaterial({ color: "#ffd272", toneMapped: false })
+  const brazierB = makeBrazier(BRAZIER_B.h, BRAZIER_B.r);
+  brazierB.g.position.set(BRAZIER_B.at[0] - PLACES.shopNight.x, 0, BRAZIER_B.at[1]);
+  gB.add(brazierB.g);
+
+  const brazierLightB = new THREE.PointLight("#ff9836", 11, 8, 1.5);
+  brazierLightB.position.set(BRAZIER_B.at[0] - PLACES.shopNight.x, BRAZIER_B.h + 0.25, BRAZIER_B.at[1]);
+  gB.add(brazierLightB);
+
+  const shopLanternLightB = new THREE.PointLight("#ffd688", 8, 10, 1.4);
+  shopLanternLightB.position.set(-0.6, 2.65, 0.2);
+  gB.add(shopLanternLightB);
+
+  const moonFillB = new THREE.PointLight("#78adff", 6, 12, 1.4);
+  moonFillB.position.set(0.6, 2.2, 1.3);
+  gB.add(moonFillB);
+
+  const signShopB = makeSign("NO ENTRY", { w: 1.05, h: 0.28, bg: "#233658", fg: "#ffd868", border: "#e8543a" });
+  signShopB.position.set(1.62, 1.75, 1.98);
+  gB.add(signShopB);
+
+  const signQuarterB = makeSign("1/4 LENGTH", { w: 1.15, h: 0.30, bg: "#243652", fg: "#fff3d0", border: "#d97a34" });
+  signQuarterB.position.set(-1.35, 1.65, -1.95);
+  signQuarterB.rotation.y = 0.25;
+  gB.add(signQuarterB);
+
+  // Lighthouse visible directly through the back shop window
+  const lighthouseB = makeLighthouse(11.5);
+  lighthouseB.position.set(0.4, -2.2, -13.0);
+  gB.add(lighthouseB);
+  const beaconBeamB = new THREE.Mesh(
+    new THREE.ConeGeometry(1.4, 7.5, 16, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: "#ffe79a",
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    })
   );
-  lanBody.position.y = -1.42;
-  const lanLightB = new THREE.PointLight("#ffbd58", 9, 8, 1.6);
-  lanLightB.position.y = -1.42;
-  lanternPivotB.add(lanChain, lanBody, lanLightB);
-  gB.add(lanternPivotB);
+  beaconBeamB.position.set(0.4, 11.2, -13.0);
+  beaconBeamB.rotation.z = Math.PI / 2;
+  beaconBeamB.userData.noInk = true;
+  gB.add(beaconBeamB);
 
-  // Cool blue moonlight fill inside Place B
-  const moonLightB = new THREE.PointLight("#6fa6ff", 6, 12, 1.4);
-  moonLightB.position.set(0.8, 2.4, 2.2);
-  gB.add(moonLightB);
-
-  const signHotB = makeSign("HOT GLASS", 1.35, 0.36, "#6a1f1a", "#ffe8b4", "#ff962e");
-  signHotB.position.set(-1.45, 2.02, -0.52);
-  signHotB.rotation.y = 0.58;
-  gB.add(signHotB);
-
-  const signNoEntryB = makeSign("NO ENTRY", 1.15, 0.32, "#243554", "#ffd55e", "#e84a36");
-  signNoEntryB.position.set(1.78, 1.85, 3.02);
-  gB.add(signNoEntryB);
-
-  const blowpipeB = makeBlowpipe();
-  gB.add(blowpipeB.group);
-  const nightTeardropB = makeTeardrop(1.4, "clear");
-  gB.add(nightTeardropB);
-
-  // Slow floating moonbeam motes (big & slow, never twinkling)
-  const motesB: THREE.Mesh[] = [];
-  const moteMat = new THREE.MeshBasicMaterial({ color: "#cce4ff", transparent: true, opacity: 0.48, toneMapped: false });
-  for (let i = 0; i < 12; i++) {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), moteMat);
-    m.position.set(-1.6 + (i % 4) * 1.1, 0.9 + Math.floor(i / 4) * 0.75, -0.8 + (i % 3) * 0.9);
-    gB.add(m);
-    motesB.push(m);
+  // Hammer impact sparks on brazier/pipe
+  const hammerSparksB = new THREE.Group();
+  hammerSparksB.position.set(PIPE_B.center[0] - PLACES.shopNight.x - 0.16, PIPE_B.center[1] + PIPE_B.r + 0.02, PIPE_B.center[2]);
+  hammerSparksB.visible = false;
+  const sparkMat = new THREE.MeshBasicMaterial({ color: "#ffe170", toneMapped: false });
+  for (let i = 0; i < 10; i++) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.008, 0.008), sparkMat);
+    sp.userData = { a: (i / 10) * Math.PI * 2, sp: 0.7 + (i % 3) * 0.4 };
+    sp.userData.noInk = true;
+    hammerSparksB.add(sp);
   }
+  gB.add(hammerSparksB);
+
+  // Handheld workshop tools (synced 1:1 to tinker handRWorld!)
+  const caliperB = makeCaliper();
+  const chalkB = makeChalk();
+  const hammerB = makeRivetingHammer();
+  const matchB = makeMatch();
+  gB.add(caliperB, chalkB, hammerB, matchB.g);
 
   // =========================================================================
-  // PLACE C (x = 400): DAWN FORGE COURTYARD (S07–S13 & S17–S19 + BIG EXAGGERATION!)
+  // PLACE C (x = 400): MISTY DAWN PIER + SHATTERING LANTERNS (S07-S14 & S19)
   // =========================================================================
-  const gC = placeGroups.courtyardDawn;
+  const gC = placeGroups.dawnPier;
   {
-    const subGround = paintedStone({ base: "#3a3846", metres: 6, cracks: 0.7, seed: 31 });
-    const stoneWall = paintedStone({ base: "#78849a", metres: 3.5, cracks: 0.45, seed: 34 });
-    const timber = paintedWood({ base: "#744c2e", width: 0.16, grain: 0.55, seed: 37 });
+    const cobble = paintedStone({ base: "#7e8a9c", metres: 3.4, cracks: 2.2, seed: 31 });
+    const plank = paintedWood({ base: "#9e6838", metres: 2.6, box: true, width: 0.22, len: 0, nails: true });
+    const beam = paintedWood({ base: "#694124", metres: 1.5, box: true, width: 0.14, len: 0, nails: true });
     const B = new Builder();
 
-    // Deep sub-ground under breakable cobblestone plates (revealed when plates crack & sink at S19!)
-    B.box(20, 0.4, 20, subGround, 0, -0.35, 0, 0);
-
-    // Timber forge archway & stone pillars behind courtyard
-    B.box(1.1, 3.8, 1.1, stoneWall, -3.1, 1.9, -3.4, 0.04);
-    B.box(1.1, 3.8, 1.1, stoneWall, 3.1, 1.9, -3.4, 0.04);
-    B.box(7.6, 0.55, 1.2, timber, 0, 3.95, -3.4, 0.03);
-    // Forge roof overhang & chimney
-    B.box(8.2, 0.35, 2.2, paintedStone({ base: "#4d5c78", metres: 3, cracks: 0.3, seed: 39 }), 0, 4.35, -3.6, 0.03);
-    B.box(1.15, 2.4, 1.15, stoneWall, 2.4, 5.4, -3.9, 0.03);
-
-    // Timber spectator fence behind anvil
-    B.box(7.8, 0.12, 0.12, timber, 0, 1.02, -1.65, 0.01);
-    B.box(7.8, 0.12, 0.12, timber, 0, 0.54, -1.65, 0.01);
-    for (const px of [-3.4, -1.7, 0.0, 1.7, 3.4]) B.box(0.16, 1.25, 0.16, timber, px, 0.625, -1.65, 0.015);
-
-    // Side courtyard walls
-    B.box(0.5, 2.2, 10, stoneWall, -5.2, 1.1, 0, 0.03);
-    B.box(0.5, 2.2, 10, stoneWall, 5.2, 1.1, 0, 0.03);
+    B.box(11.0, 0.85, 8.6, cobble, 0, -0.425, -1.7, 0.03);
+    B.box(8.8, 0.14, 4.6, plank, 0, -0.07, 1.0, 0.015);
+    for (const px of [-3.2, -0.2, 2.8]) B.cyl(0.16, 2.4, beam, px, -0.75, 3.25, [0, 0, 0], 12);
+    B.cyl(0.11, 0.65, beam, -2.5, 0.32, 1.95, [0, 0, 0], 10);
+    B.cyl(0.11, 0.65, beam, 2.5, 0.32, 1.95, [0, 0, 0], 10);
 
     gC.add(B.done(true));
+    gC.add(new Ropes().rope([-2.5, 0.56, 1.95], [2.5, 0.56, 1.95], { sag: 0.15, r: 0.022 }).mesh(ropeMat("#c8a268")));
   }
 
-  // Breakable cobblestone courtyard plates (6x6 grid of stone slabs that CRACK & SINK permanently on BEATS.bigBlast!)
-  interface StonePlate { mesh: THREE.Mesh; x: number; z: number; dist: number; rx: number; rz: number; drop: number }
-  const platesC: StonePlate[] = [];
-  const plateMats = [
-    paintedStone({ base: "#8894a8", metres: 2.2, cracks: 0.4, seed: 51 }),
-    paintedStone({ base: "#7c889e", metres: 2.2, cracks: 0.5, seed: 52 }),
-    paintedStone({ base: "#949db0", metres: 2.2, cracks: 0.35, seed: 53 }),
-  ];
-  for (let gx = -3; gx <= 2; gx++) {
-    for (let gz = -3; gz <= 2; gz++) {
-      const px = gx * 1.45 + 0.72;
-      const pz = gz * 1.45 + 0.72;
-      const idx = Math.abs(gx * 7 + gz * 13);
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.16, 1.36), plateMats[idx % plateMats.length]);
-      mesh.position.set(px, -0.08, pz);
-      mesh.receiveShadow = true;
-      gC.add(mesh);
-      const dist = Math.hypot(px, pz);
-      platesC.push({
-        mesh,
-        x: px,
-        z: pz,
-        dist,
-        rx: (pz >= 0 ? 1 : -1) * (0.08 + (idx % 4) * 0.045),
-        rz: (px >= 0 ? -1 : 1) * (0.08 + ((idx + 1) % 4) * 0.045),
-        drop: dist < 2.2 ? 0.18 + (idx % 3) * 0.04 : 0.07 + (idx % 3) * 0.03,
-      });
-    }
-  }
+  const bleacherC = makeBleacher(2.6, BLEACHER_C.seatY, BLEACHER_C.backZ - BLEACHER_C.z);
+  bleacherC.position.set(MERCHANT_C[0] - PLACES.dawnPier.x, 0, BLEACHER_C.z);
+  gC.add(bleacherC);
 
-  // Giant Hero Anvil & Teardrop on top
-  const anvilC = makeAnvil();
-  anvilC.position.set(ANVIL_C.at[0], 0, ANVIL_C.at[1]);
-  gC.add(anvilC);
-  contactShadow(gC, ANVIL_C.at[0], 0.012, ANVIL_C.at[1], 0.58, 0.44, 0.55);
+  const hornC = makeFoghorn();
+  hornC.g.position.set(HORN_C.at[0] - PLACES.dawnPier.x, 0, HORN_C.at[1]);
+  // Align iron lever handle grip (-0.26 left of pivot) directly onto HORN_C.leverBase
+  hornC.lever.position.set(0.04, 0.90, -0.04);
+  gC.add(hornC.g);
+  contactShadow(gC, HORN_C.at[0] - PLACES.dawnPier.x, 0.008, HORN_C.at[1], 0.55, 0.36, 0.45);
 
-  const heroTeardropC = makeTeardrop(1.65, "clear");
-  heroTeardropC.position.set(0.06, ANVIL_C.height + 0.11, 0);
-  gC.add(heroTeardropC);
+  const standC = makePipeStand(PIPE_C.standH, PIPE_C.legsH, PIPE_C.r);
+  standC.position.set(PIPE_C.at[0] - PLACES.dawnPier.x, 0, PIPE_C.at[1]);
+  gC.add(standC);
+  contactShadow(gC, PIPE_C.at[0] - PLACES.dawnPier.x, 0.008, PIPE_C.at[1], 0.34, 0.30, 0.42);
 
-  const hammerC = makeSledgehammer();
-  gC.add(hammerC);
+  const pipeC = makeStovepipe(PIPE_C.pipeH, PIPE_C.r, { chalkMark: true, innerMesh: true });
+  pipeC.position.set(PIPE_C.at[0] - PLACES.dawnPier.x, PIPE_C.pipeBaseY, PIPE_C.at[1]);
+  gC.add(pipeC);
 
-  // Signs in Place C (emissive English)
-  const signIronForge = makeSign("IRON FORGE", 2.6, 0.62, "#24304c", "#ffe788", "#e85c34");
-  signIronForge.position.set(0, 3.96, -2.78);
-  gC.add(signIronForge);
+  const torchC = makePitchTorch();
+  gC.add(torchC.g);
 
-  const signBetC = makeSign("BET: 1 FORGE", 1.35, 0.36, "#242c44", "#fff4c2", "#f0a030");
-  signBetC.position.set(-1.7, 1.48, -1.56);
-  gC.add(signBetC);
+  const torchLightC = new THREE.PointLight("#ff9836", 10, 8, 1.5);
+  gC.add(torchLightC);
 
-  // Fluttering courtyard cloth banner
-  const bannerC = cloth({
-    corners: [[-2.5, 3.65], [-1.3, 3.65], [-1.3, 2.25], [-2.5, 2.25]],
-    drawing: sailDrawing({ color: "#1d5ec4", seam: "#103982", cloths: 3 }),
-    belly: 0.16,
-    wind: 0.85,
+  // Subtle thin curling smoke above Pipe C in S10 ("thin smoke curls upward, and nothing happens")
+  const smokeGroupC = new THREE.Group();
+  smokeGroupC.position.set(PIPE_C.at[0] - PLACES.dawnPier.x, PIPE_C.pipeBaseY + PIPE_C.pipeH + 0.05, PIPE_C.at[1]);
+  const smokePuffsC: THREE.Mesh[] = [];
+  const smokeMatC = new THREE.MeshBasicMaterial({
+    color: "#e6ecf4",
+    transparent: true,
+    opacity: 0.36,
+    depthWrite: false,
+    toneMapped: false,
   });
-  bannerC.position.set(0, 0, -2.85);
-  gC.add(bannerC);
-  cloths.push(bannerC);
-
-  // Hammer impact sparks & smoke cloud (f877..f960)
-  const sparksC = new THREE.Group();
-  sparksC.position.set(0.04, ANVIL_C.height + 0.14, 0);
-  const sparkMat = new THREE.MeshBasicMaterial({ color: "#ffcf40", toneMapped: false });
-  for (let i = 0; i < 18; i++) {
-    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.16, 0.035), sparkMat);
-    sp.userData.ang = (i / 18) * Math.PI * 2;
-    sp.userData.spd = 1.4 + (i % 4) * 0.45;
-    sp.userData.elev = 0.25 + (i % 3) * 0.35;
-    sparksC.add(sp);
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), smokeMatC);
+    p.userData.noInk = true;
+    smokeGroupC.add(p);
+    smokePuffsC.push(p);
   }
-  gC.add(sparksC);
+  gC.add(smokeGroupC);
 
-  const smokeC = new THREE.Group();
-  smokeC.position.set(0.0, ANVIL_C.height + 0.22, 0.15);
-  for (let i = 0; i < 7; i++) {
-    const sm = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24 + (i % 3) * 0.08, 10, 8),
-      new THREE.MeshBasicMaterial({ color: "#e8eef6", transparent: true, opacity: 0.82, toneMapped: false })
-    );
-    sm.userData.idx = i;
-    smokeC.add(sm);
+  // 4 pier glass lanterns that hum in S13 and shatter in S19!
+  const lanternsC: ReturnType<typeof makeGlassLantern>[] = [];
+  for (const [lx, lz] of [
+    [-1.72, -1.08],
+    [-0.68, -1.24],
+    [0.64, -1.24],
+    [1.62, -1.08],
+  ] as [number, number][]) {
+    const lan = makeGlassLantern(1.92);
+    lan.g.position.set(lx, 0, lz);
+    gC.add(lan.g);
+    lanternsC.push(lan);
   }
-  gC.add(smokeC);
 
-  // BIG EXAGGERATION: Supersonic white glass-snow blast burst + shockwave ring + flying smith hat!
-  const snowBurstC = new THREE.Group();
-  snowBurstC.position.set(0.0, ANVIL_C.height + 0.12, 0);
-  const snowMat = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.95, toneMapped: false });
-  for (let i = 0; i < 42; i++) {
-    const fl = new THREE.Mesh(new THREE.DodecahedronGeometry(0.045 + (i % 4) * 0.02, 0), snowMat);
-    fl.userData.ang = (i / 42) * Math.PI * 2 + (i % 3) * 0.2;
-    fl.userData.elev = -0.1 + (i % 7) * 0.22;
-    fl.userData.spd = 2.6 + (i % 5) * 0.85;
-    snowBurstC.add(fl);
-  }
+  const signFinalsC = makeSign("DAWN FINALS", { w: 1.55, h: 0.36, bg: "#1f3758", fg: "#fff0c2", border: "#ef8636" });
+  signFinalsC.position.set(0.02, 2.32, -2.55);
+  gC.add(signFinalsC);
+
+  const lighthouseC = makeLighthouse(11.5);
+  lighthouseC.position.set(-8.5, -0.4, -22.0);
+  gC.add(lighthouseC);
+
+  // S19 Climax blast effects: shockwave ring + Smith's blown-off tricorn cap + bouncing cobbles
   const shockRingC = new THREE.Mesh(
-    new THREE.RingGeometry(0.18, 0.42, 32),
-    new THREE.MeshBasicMaterial({ color: "#dff6ff", transparent: true, opacity: 0.85, side: THREE.DoubleSide, toneMapped: false })
+    new THREE.TorusGeometry(0.65, 0.06, 12, 36),
+    new THREE.MeshBasicMaterial({ color: "#ffe396", transparent: true, opacity: 0.85, toneMapped: false })
   );
-  shockRingC.rotation.x = -Math.PI / 2;
-  shockRingC.position.y = 0.12;
-  gC.add(snowBurstC, shockRingC);
+  shockRingC.position.set(PIPE_C.at[0] - PLACES.dawnPier.x, PIPE_C.pipeBaseY + PIPE_C.pipeH * 0.5, PIPE_C.at[1]);
+  shockRingC.visible = false;
+  shockRingC.userData.noInk = true;
+  gC.add(shockRingC);
 
-  const flyingHatC = makeFlyingHat();
-  gC.add(flyingHatC);
+  const blastLightC = new THREE.PointLight("#ffb648", 0, 18, 1.2);
+  blastLightC.position.set(PIPE_C.at[0] - PLACES.dawnPier.x, PIPE_C.pipeBaseY + 0.6, PIPE_C.at[1]);
+  gC.add(blastLightC);
 
-  // Chimney smoke puffs (living element in Place C)
-  const chimneySmokeC: THREE.Mesh[] = [];
-  for (let i = 0; i < 5; i++) {
-    const p = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32 + i * 0.06, 8, 8),
-      new THREE.MeshBasicMaterial({ color: "#dce6f2", transparent: true, opacity: 0.45, toneMapped: false })
-    );
-    gC.add(p);
-    chimneySmokeC.push(p);
-  }
-
-  // =========================================================================
-  // PLACE D (x = 600): INSIDE THE TEARDROP X-RAY CUTAWAY (S14–S16)
-  // =========================================================================
-  const gD = placeGroups.cutaway;
+  const flyingCapC = new THREE.Group();
   {
-    const chamberMat = flatPaint("#1a2644", 0.88);
-    const gridRingMat = new THREE.MeshBasicMaterial({ color: "#284c82", transparent: true, opacity: 0.35, toneMapped: false });
-    const backBowl = new THREE.Mesh(new THREE.SphereGeometry(12, 24, 16), chamberMat);
-    backBowl.material.side = THREE.BackSide;
-    gD.add(backBowl);
-    for (let i = 0; i < 3; i++) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.4 + i * 0.9, 0.015, 6, 48), gridRingMat);
-      ring.position.set(0, 1.15, -1.6 - i * 0.5);
-      gD.add(ring);
-    }
+    const brim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.30, 0.04, 3),
+      flatPaint("#15264A", 0.7)
+    );
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.14, 12), flatPaint("#15264A", 0.7));
+    crown.position.y = 0.07;
+    const goldTrim = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.015, 6, 3), paintedMetal("#F2BA2E"));
+    goldTrim.rotation.x = Math.PI / 2;
+    goldTrim.position.y = 0.02;
+    flyingCapC.add(brim, crown, goldTrim);
   }
-  const cutawayRig: CutawayRig = makeCutawayTeardrop();
-  cutawayRig.group.position.set(-0.12, 1.18, 0.0);
-  gD.add(cutawayRig.group);
-  const coreGlowD = new THREE.PointLight("#ff7c24", 10, 8, 1.5);
-  coreGlowD.position.set(0.15, 1.18, 1.1);
-  gD.add(coreGlowD);
+  flyingCapC.visible = false;
+  gC.add(flyingCapC);
+
+  const cobbleChunksC: THREE.Mesh[] = [];
+  const chunkMat = paintedStone({ base: "#7c8899", metres: 1.0, cracks: 1, seed: 44 });
+  for (let i = 0; i < 8; i++) {
+    const ch = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.16), chunkMat);
+    ch.position.set(PIPE_C.at[0] - PLACES.dawnPier.x + Math.cos(i * 0.8) * 0.45, 0.03, PIPE_C.at[1] + Math.sin(i * 0.8) * 0.45);
+    ch.userData = { a: i * 0.785, baseX: ch.position.x, baseZ: ch.position.z };
+    gC.add(ch);
+    cobbleChunksC.push(ch);
+  }
 
   // =========================================================================
-  // PER-FRAME UPDATE
+  // PLACE D (x = 600): X-RAY CUTAWAY THERMOACOUSTIC DIAGRAM (S15-S18)
   // =========================================================================
+  const gD = placeGroups.xray;
+  const xrayPipeH = 2.40;
+  const xrayPipeR = 0.42;
+  const xrayBaseY = 0.40;
+  const xrayMeshY = xrayBaseY + xrayPipeH * 0.25; // 1.00 m ("1/4 height")
+
+  {
+    const shellM = paintedMetal("#566b96", { rough: 0.34, metal: 0.68 });
+    const innerM = flatPaint("#213058", 0.85);
+    innerM.side = THREE.BackSide;
+
+    // Back 210-degree cutaway cylinder so camera sees cleanly inside
+    const outerCut = new THREE.Mesh(
+      new THREE.CylinderGeometry(xrayPipeR, xrayPipeR, xrayPipeH, 32, 1, true, Math.PI * 0.42, Math.PI * 1.16),
+      shellM
+    );
+    outerCut.position.set(0, xrayBaseY + xrayPipeH / 2, 0);
+    gD.add(outerCut);
+
+    const innerCut = new THREE.Mesh(
+      new THREE.CylinderGeometry(xrayPipeR * 0.94, xrayPipeR * 0.94, xrayPipeH, 28, 1, true, Math.PI * 0.42, Math.PI * 1.16),
+      innerM
+    );
+    innerCut.position.set(0, xrayBaseY + xrayPipeH / 2, 0);
+    gD.add(innerCut);
+
+    const B = new Builder();
+    const brassM = paintedMetal("#e8b842", { rough: 0.28, metal: 0.75 });
+    B.box(1.5, 0.12, 1.1, flatPaint("#202a46", 0.8), 0, 0.06, 0, 0.02);
+    for (const sx of [-0.46, 0.46]) B.cyl(0.025, 0.42, brassM, sx, 0.24, 0);
+    B.put(new THREE.TorusGeometry(xrayPipeR, 0.018, 10, 32, Math.PI * 1.16), brassM, [0, xrayBaseY, 0], [Math.PI / 2, 0, -Math.PI * 0.42]);
+    B.put(new THREE.TorusGeometry(xrayPipeR, 0.018, 10, 32, Math.PI * 1.16), brassM, [0, xrayBaseY + xrayPipeH, 0], [Math.PI / 2, 0, -Math.PI * 0.42]);
+    gD.add(B.done(true));
+
+    const signMeshD = makeSign("1/4 HEIGHT MESH", { w: 1.18, h: 0.28, bg: "#1b2747", fg: "#ffdf8c", border: "#ff7722" });
+    signMeshD.position.set(-0.98, xrayMeshY, 0.10);
+    gD.add(signMeshD);
+  }
+
+  // Glowing hot wire mesh disc at quarter height
+  const xrayGridMat = new THREE.MeshStandardMaterial({
+    color: "#ff8c3a",
+    emissive: "#ff5e18",
+    emissiveIntensity: 2.4,
+    roughness: 0.35,
+    metalness: 0.5,
+    wireframe: true,
+  });
+  const xrayGrid = new THREE.Mesh(new THREE.CylinderGeometry(xrayPipeR * 0.91, xrayPipeR * 0.91, 0.03, 18), xrayGridMat);
+  xrayGrid.position.set(0, xrayMeshY, 0);
+  gD.add(xrayGrid);
+
+  // Rising cool air arrows
+  const coolArrowsD: THREE.Group[] = [];
+  const coolMat = new THREE.MeshBasicMaterial({ color: "#68d8ff", transparent: true, opacity: 0.85, toneMapped: false });
+  for (let i = 0; i < 6; i++) {
+    const ag = new THREE.Group();
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.18, 8), coolMat);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.11, 10), coolMat);
+    tip.position.y = 0.095;
+    ag.add(shaft, tip);
+    ag.userData.noInk = true;
+    gD.add(ag);
+    coolArrowsD.push(ag);
+  }
+
+  // Expanding warm air pockets right at 1/4 height
+  const warmPocketsD: THREE.Mesh[] = [];
+  const warmPocketMat = new THREE.MeshBasicMaterial({
+    color: "#ff9b38",
+    transparent: true,
+    opacity: 0.72,
+    toneMapped: false,
+  });
+  for (let i = 0; i < 4; i++) {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 12), warmPocketMat);
+    sp.position.set((i - 1.5) * 0.14, xrayMeshY + 0.06, 0.08);
+    sp.userData.noInk = true;
+    gD.add(sp);
+    warmPocketsD.push(sp);
+  }
+
+  const xrayCoolLight = new THREE.PointLight("#5ee2ff", 11, 7, 1.3);
+  xrayCoolLight.position.set(0, 0.55, 0.95);
+  const xrayHeatLight = new THREE.PointLight("#ff9836", 15, 7, 1.3);
+  xrayHeatLight.position.set(0, xrayMeshY + 0.15, 0.85);
+  const xrayFrontFill = new THREE.PointLight("#dceaff", 8, 9, 1.2);
+  xrayFrontFill.position.set(0.35, 2.0, 2.2);
+  gD.add(xrayCoolLight, xrayHeatLight, xrayFrontFill);
+
+  // Standing-wave pressure rings inside X-ray pipe
+  const waveRingsD: THREE.Mesh[] = [];
+  for (let i = 0; i < 12; i++) {
+    const rMat = new THREE.MeshBasicMaterial({
+      color: "#ffdd6b",
+      transparent: true,
+      opacity: 0.55,
+      toneMapped: false,
+    });
+    const rm = new THREE.Mesh(new THREE.TorusGeometry(xrayPipeR * 0.78, 0.028, 10, 32), rMat);
+    rm.rotation.x = Math.PI / 2;
+    rm.position.set(0, xrayBaseY + ((i + 0.5) / 12) * xrayPipeH, 0);
+    rm.userData.noInk = true;
+    gD.add(rm);
+    waveRingsD.push(rm);
+  }
+
+  // Miniature playground swing metaphor beside the X-ray pipe
+  const swingGroupD = new THREE.Group();
+  swingGroupD.position.set(1.12, 0.52, -0.05);
+  {
+    const frameM = paintedWood({ base: "#a66c38", metres: 0.8, box: true, width: 0.08, len: 0 });
+    const ropeM = paintedMetal("#e8d6b2", { rough: 0.7, metal: 0.1 });
+    const seatM = flatPaint("#f2b434", 0.55);
+    const SB = new Builder();
+    SB.box(0.84, 0.06, 0.06, frameM, 0, 1.10, 0, 0.01);
+    SB.cyl(0.025, 1.15, frameM, -0.36, 0.56, 0.14, [-0.14, 0, 0]);
+    SB.cyl(0.025, 1.15, frameM, -0.36, 0.56, -0.14, [0.14, 0, 0]);
+    SB.cyl(0.025, 1.15, frameM, 0.36, 0.56, 0.14, [-0.14, 0, 0]);
+    SB.cyl(0.025, 1.15, frameM, 0.36, 0.56, -0.14, [0.14, 0, 0]);
+    swingGroupD.add(SB.done(true));
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 1.08, 0);
+    const PB = new Builder();
+    PB.cyl(0.010, 0.72, ropeM, -0.16, -0.36, 0);
+    PB.cyl(0.010, 0.72, ropeM, 0.16, -0.36, 0);
+    PB.box(0.38, 0.035, 0.16, seatM, 0, -0.73, 0, 0.008);
+    pivot.add(PB.done(true));
+    swingGroupD.add(pivot);
+    swingGroupD.userData.pivot = pivot;
+  }
+  gD.add(swingGroupD);
+
+  // Add subtle WinkLore ink outlines to opaque set pieces once after build
+  inkOutline(placeGroups.pierDay, { width: 0.015, min: 1.6, max: 4.5 });
+  inkOutline(placeGroups.shopNight, { width: 0.014, min: 1.4, max: 4.0 });
+  inkOutline(placeGroups.dawnPier, { width: 0.015, min: 1.6, max: 4.5 });
+
+  // Characters container (world space, scaled by D_SCALE)
+  const chars = new THREE.Group();
+  chars.scale.setScalar(D_SCALE);
+  root.add(chars);
+
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const tmpDir = new THREE.Vector3();
+  const tmpHandR = new THREE.Vector3();
+  const tmpHandL = new THREE.Vector3();
+
+  const findChar = (id: string) =>
+    chars.children.find((c) => c.userData.actorId === id) as THREE.Group | undefined;
+
+  const jointWorld = (charGroup: THREE.Group, key: "handR" | "handL", out: THREE.Vector3) => {
+    const jt = charGroup.userData.joints as Joints | undefined;
+    if (!jt) return false;
+    chars.updateMatrixWorld(true);
+    out.copy(jt[key]);
+    chars.localToWorld(out);
+    return true;
+  };
+
+  const syncTools = (F: number) => {
+    const place = activePlace(F);
+
+    // 1) Place A & S20 Loop Wire Sieve
+    const showLoopSmith = F >= BEATS.s20Loop;
+    const activeHolderA = showLoopSmith ? findChar("smith_soot") : findChar("tinker");
+    const holdingSieveA = (place === "pierDay" && F < BEATS.s02Context) || showLoopSmith;
+    if (holdingSieveA && activeHolderA && jointWorld(activeHolderA, "handR", tmpHandR)) {
+      wireSieveA.visible = true;
+      wireSieveA.position.copy(tmpHandR);
+      const sg = sieveGripA(F);
+      tmpDir.set(sg.sieveTip[0] - tmpHandR.x, sg.sieveTip[1] - tmpHandR.y, sg.sieveTip[2] - tmpHandR.z);
+      if (tmpDir.lengthSq() > 1e-6) {
+        tmpDir.normalize();
+        // Sieve mesh extends along local -Y, so align local -Y toward sieveTip
+        wireSieveA.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), tmpDir);
+      }
+    } else if (place === "pierDay" && F >= BEATS.s02Context && F < BEATS.s05Night) {
+      // S02-S04: Sieve is already jammed inside Pipe A (innerMesh visible); hide handheld sieve
+      wireSieveA.visible = false;
+    } else {
+      wireSieveA.visible = false;
+    }
+
+    // 2) Place B Workshop Tools (caliper, chalk, hammer, match)
+    const tinkerB = findChar("tinker");
+    if (place === "shopNight" && tinkerB && jointWorld(tinkerB, "handR", tmpHandR)) {
+      const localHandR = tmpHandR.clone();
+      localHandR.x -= PLACES.shopNight.x;
+      const cg = craftGripB(F);
+      caliperB.visible = cg.mode === "caliper";
+      chalkB.visible = cg.mode === "chalk";
+      hammerB.visible = cg.mode === "hammer";
+      matchB.g.visible = cg.mode === "match";
+
+      if (cg.mode === "caliper") {
+        caliperB.position.copy(localHandR);
+        caliperB.rotation.set(0.25, 0.2, 0.1 * Math.sin(F * 0.14));
+      } else if (cg.mode === "chalk") {
+        chalkB.position.copy(localHandR);
+        chalkB.rotation.set(0.35, 0.1, 2.35);
+      } else if (cg.mode === "hammer") {
+        hammerB.position.copy(localHandR);
+        const swingAngle = mix(2.25, Math.PI, ramp(F, 534, 540));
+        hammerB.rotation.set(0.18, 0.1, swingAngle);
+      } else if (cg.mode === "match") {
+        matchB.g.position.copy(localHandR);
+        const lit = F >= BEATS.matchStrike ? 1 : 0;
+        matchB.flame.visible = lit > 0;
+        if (lit) {
+          const pulse = 1 + 0.18 * Math.sin(F * 0.55);
+          matchB.flame.scale.setScalar(0.16 * pulse);
+        }
+        tmpDir
+          .set(BRAZIER_B.at[0] - PLACES.shopNight.x - localHandR.x, BRAZIER_B.h - localHandR.y, BRAZIER_B.at[1] - localHandR.z)
+          .normalize();
+        matchB.g.quaternion.setFromUnitVectors(upAxis, tmpDir);
+      }
+    } else {
+      caliperB.visible = false;
+      chalkB.visible = false;
+      hammerB.visible = false;
+      matchB.g.visible = false;
+    }
+
+    // 3) Place C Bellows Lever + Tinker Pitch Torch
+    const smithC = findChar("smith");
+    const pumping = place === "dawnPier" && F >= BEATS.s08Pump && F < BEATS.s09Torch;
+    if (pumping && smithC && jointWorld(smithC, "handL", tmpHandL)) {
+      const targetY = tmpHandL.y;
+      const dy = targetY - 0.90;
+      hornC.lever.rotation.z = Math.asin(clamp(-dy / 0.26, -0.85, 0.85));
+      hornC.bellows.scale.y = 1 + 0.22 * (dy / 0.09);
+    } else {
+      hornC.lever.rotation.z = 0;
+      hornC.bellows.scale.y = 1;
+    }
+
+    const tinkerC = findChar("tinker");
+    if (place === "dawnPier" && F >= BEATS.s09Torch && F < BEATS.s19Climax && tinkerC && jointWorld(tinkerC, "handR", tmpHandR)) {
+      torchC.g.visible = true;
+      const localHand = tmpHandR.clone();
+      localHand.x -= PLACES.dawnPier.x;
+      torchC.g.position.copy(localHand);
+      const tg = torchGripC(F);
+      tmpDir.set(
+        tg.flameTip[0] - PLACES.dawnPier.x - localHand.x,
+        tg.flameTip[1] - localHand.y,
+        tg.flameTip[2] - localHand.z
+      );
+      if (tmpDir.lengthSq() > 1e-6) {
+        tmpDir.normalize();
+        torchC.g.quaternion.setFromUnitVectors(upAxis, tmpDir);
+      }
+      const flamePulse = 1 + 0.16 * Math.sin(F * 0.45);
+      torchC.flame.scale.set(flamePulse, flamePulse * (1 + 0.25 * (1 - tg.yanked)), flamePulse);
+      torchLightC.position.set(
+        tg.flameTip[0] - PLACES.dawnPier.x,
+        tg.flameTip[1] + 0.08,
+        tg.flameTip[2]
+      );
+      torchLightC.intensity = 9.5 + 1.5 * Math.sin(F * 0.4);
+    } else {
+      torchC.g.visible = false;
+      torchLightC.intensity = 0;
+    }
+  };
+
   return {
+    root,
+    L,
+    sea,
     chars,
+    syncTools,
     load: async () => {
-      await Promise.all([lights.load((p) => staticFile(p)), texturesReady()]);
+      await L.load(skyUrls(staticFile));
+      await texturesReady();
     },
-    update: (F: number, cam: THREE.Camera) => {
-      const place = placeAt(F);
-      const ox = PLACE_X[place];
-      chars.position.set(ox, 0, 0);
-      (Object.keys(placeGroups) as PlaceId[]).forEach((id) => {
-        placeGroups[id].visible = id === place;
-      });
+    update: (F: number, cam: THREE.PerspectiveCamera) => {
+      const t = 3 + F / 30;
+      const place = activePlace(F);
 
-      const focus = new THREE.Vector3(ox, 1.0, 0);
-      const e = lights.apply(place, focus);
+      // Smooth light preset blending on transitions
+      let a: PlaceKey = place;
+      let b: PlaceKey = place;
+      let k = 0;
+      if (F >= BEATS.s05Night - 3 && F < BEATS.s05Night) {
+        a = "pierDay";
+        b = "shopNight";
+        k = (F - (BEATS.s05Night - 3)) / 3;
+      } else if (F >= BEATS.s07Dawn - 3 && F < BEATS.s07Dawn) {
+        a = "shopNight";
+        b = "dawnPier";
+        k = (F - (BEATS.s07Dawn - 3)) / 3;
+      }
+
+      // S19 orange-amber acoustic thunder flash right at bigBlast
+      const blastEnv = F >= BEATS.bigBlast && F < BEATS.bigBlast + 14 ? 1 - (F - BEATS.bigBlast) / 14 : 0;
+      const e = L.blend(a, b, k, blastEnv);
       gl.toneMappingExposure = e.expo;
 
-      // Update cloth & ropes
-      const tSec = F / 30;
-      cloths.forEach((c) => c.update(tSec, e.sun, e.sunCol, cam));
+      L.light.fit(cam, 24, 14);
+      scene.userData.camera = cam;
 
-      // Gentle ±4% furnace fire flicker (per references/look_and_light.md §4!)
-      const flk = 1 + 0.04 * Math.sin(F * 0.9) * Math.cos(F * 0.37);
-      furnA.glowLight.intensity = 12 * flk;
-      furnB.glowLight.intensity = 15 * flk;
-      (furnA.fire.material as THREE.MeshBasicMaterial).color.setHSL(0.075, 0.95, 0.56 * flk);
-      (furnB.fire.material as THREE.MeshBasicMaterial).color.setHSL(0.075, 0.95, 0.58 * flk);
-
-      // ----- Place A dynamic props (S01–S04 & S20 Loop) -----
-      if (place === "shopDay") {
-        const isLoop = F >= BEATS.s20Loop;
-        const dropT = isLoop ? clamp((F - (BEATS.s20Loop + 30)) / 42) : clamp((F - 4) / 28);
-        // Blowpipe grip anchored cleanly at handR (world pos ~ [-0.52, 0.90, 0.05]) aiming tip straight over barrel
-        blowpipeA.group.position.set(-0.48, 0.92, 0.02);
-        blowpipeA.group.rotation.set(0.08, 0.08, -0.68 + 0.08 * Math.sin(F * 0.08));
-        blowpipeA.glowTip.visible = dropT < 0.15;
-
-        // Glowing drop plunging straight into icy water barrel
-        fallingDropA.visible = dropT > 0.02 && dropT < 0.95;
-        fallingDropA.position.set(0.0, 1.32 - dropT * 0.48, 0.0);
-        fallingDropA.rotation.z = Math.PI / 2;
-
-        // Rising steam plume reacting to drop plunge
-        const steamBoost = isLoop ? smooth((F - (BEATS.s20Loop + 55)) / 30) : smooth((F - 16) / 14);
-        barrelA.steam.children.forEach((ch) => {
-          const idx = ch.userData.idx as number;
-          const cyc = ((F * 0.028 + idx * 0.14) % 1);
-          ch.position.set(Math.sin(cyc * 5 + idx) * 0.16, cyc * 1.15, Math.cos(cyc * 4 + idx) * 0.12);
-          const sc = (0.45 + cyc * 0.95) * (0.45 + 0.75 * steamBoost);
-          ch.scale.setScalar(sc);
-          ((ch as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - cyc) * 0.68 * (0.4 + 0.6 * steamBoost);
-        });
-
-        // Smith's sledgehammer resting next to him in Place A (hidden in S20 loop since smith holds blowpipe)
-        hammerA.visible = !isLoop;
-        hammerA.position.set(POS_A.smith[0] - 0.34, 0.42, POS_A.smith[1] + 0.22);
-        hammerA.rotation.set(0.12, 0.25, 0.16);
-
-        // Drifting gulls
-        gullsA.forEach((g, i) => {
-          g.position.x = -4.2 + (((F * 0.032 + i * 2.7) % 9.5));
-          const flap = Math.sin(F * 0.25 + i * 2) * 0.45;
-          g.children[0].rotation.z = flap;
-          g.children[1].rotation.z = -flap;
-        });
+      // Toggle sea visibility cleanly (hidden inside X-ray cutaway void)
+      sea.mesh.visible = place !== "xray";
+      if (sea.mesh.visible) {
+        sea.update(t, cam, { ...e.sea, sun: e.sun, sunCol: e.sunCol });
       }
 
-      // ----- Place B dynamic props (Midnight Furnace S05–S06) -----
-      if (place === "furnaceNight") {
-        // Lantern swings wildly right after nightPop!
-        const popAmp = F >= BEATS.nightPop ? Math.exp(-(F - BEATS.nightPop) / 28) * 0.42 : 0.06;
-        lanternPivotB.rotation.z = Math.sin(F * 0.22) * popAmp;
-        blowpipeB.group.position.set(-0.18, 0.92, 0.22);
-        blowpipeB.group.rotation.set(0.06, 0.12, -0.62 + 0.14 * Math.sin(F * 0.11));
-        nightTeardropB.visible = F >= BEATS.nightPop + 18;
-        nightTeardropB.position.set(BARREL_B.at[0] - 0.08, 1.04 + 0.08 * Math.sin(F * 0.12), BARREL_B.at[1]);
-        barrelB.steam.children.forEach((ch) => {
-          const idx = ch.userData.idx as number;
-          const cyc = ((F * 0.024 + idx * 0.13) % 1);
-          ch.position.set(Math.sin(cyc * 4 + idx) * 0.14, cyc * 0.95, Math.cos(cyc * 4 + idx) * 0.10);
-          ch.scale.setScalar(0.35 + cyc * 0.75);
-          ((ch as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = (1 - cyc) * 0.52;
-        });
-        motesB.forEach((m, i) => {
-          m.position.y = 0.7 + ((i * 0.37 + F * 0.004) % 2.2);
-          m.position.x += Math.sin(F * 0.03 + i) * 0.0008;
-        });
+      // Animate flags & ropes
+      ropeTime.value = t;
+      for (const c of cloths) c.update(t, e.sun, e.sunCol, cam);
+
+      // Ink color per lighting preset
+      INK.color.set(place === "shopNight" || place === "xray" ? "#0d1226" : "#24120a");
+
+      // Place A animations: Gold bar slam bounce
+      if (place === "pierDay") {
+        const bounce = F >= BEATS.goldSlam - 1 && F <= BEATS.goldSlam + 8
+          ? Math.abs(Math.sin((F - BEATS.goldSlam) * 0.7)) * 0.05
+          : 0;
+        crateA.bars.position.y = CRATE_A.h + bounce;
       }
 
-      // ----- Place C dynamic props (Dawn Courtyard S07–S13 & S17–S19) -----
-      if (place === "courtyardDawn") {
-        // Hero teardrop appears once apprentice sets it on anvil (~f695), vanishes when blasted to white dust at bigBlast!
-        const placed = F >= BEATS.s08Sets + 14;
-        const blasted = F >= BEATS.bigBlast;
-        heroTeardropC.visible = placed && !blasted;
-        // Subtle gleam shimmer in S12
-        const glintPulse = F >= BEATS.s12Bounces && F < BEATS.s14Well ? 1 + 0.16 * Math.sin(F * 0.5) : 1;
-        heroTeardropC.scale.setScalar(glintPulse);
+      // Place B animations: flickering brazier, hammer sparks, rotating lighthouse beam
+      if (place === "shopNight") {
+        brazierLightB.intensity = 10 + 1.8 * Math.sin(F * 0.35);
+        brazierB.glow.scale.setScalar(0.74 + 0.10 * Math.sin(F * 0.42));
+        beaconBeamB.rotation.y = F * 0.03;
 
-        // Sledgehammer arc: rests by smith -> hoists high overhead (S09) -> slams anvil (f877) -> bounces up rattling (S12) -> rests
-        const hoist = smooth((F - BEATS.s09Hoist) / 28);
-        const slam = smooth((F - BEATS.s10Slam) / (BEATS.hammerImpact - BEATS.s10Slam));
-        const rebound = smooth((F - (BEATS.s12Bounces - 2)) / 18);
-        const settle = smooth((F - (BEATS.s13Question - 6)) / 24);
-        hammerC.visible = F < BEATS.s17Tail;
-        if (F < BEATS.s09Hoist) {
-          hammerC.position.set(POS_C.smith[0] - 0.30, 0.44, POS_C.smith[1] + 0.15);
-          hammerC.rotation.set(0.1, 0, 0.18);
-        } else if (F < BEATS.s10Slam) {
-          hammerC.position.set(POS_C.smith[0] - 0.18 * hoist, 0.65 + 1.15 * hoist, POS_C.smith[1] + 0.10);
-          hammerC.rotation.set(0, 0, 0.18 - 0.85 * hoist);
-        } else if (F < BEATS.s12Bounces) {
-          hammerC.position.set(POS_C.smith[0] - 0.18 - 0.72 * slam, 1.80 - 0.78 * slam, POS_C.smith[1] + 0.10 - 0.10 * slam);
-          hammerC.rotation.set(0, 0, -0.67 + 2.18 * slam);
+        const spAge = F - BEATS.hammerHit;
+        if (spAge >= 0 && spAge < 12) {
+          hammerSparksB.visible = true;
+          const u = spAge / 12;
+          hammerSparksB.children.forEach((c) => {
+            const { a: ang, sp } = c.userData as { a: number; sp: number };
+            c.position.set(Math.cos(ang) * u * 0.32 * sp, u * (0.28 - 0.38 * u) * sp, Math.sin(ang) * u * 0.25 * sp);
+            c.scale.setScalar(1 - u * 0.7);
+          });
         } else {
-          const rattle = (1 - settle) * Math.sin(F * 1.9) * 0.18;
-          hammerC.position.set(
-            0.16 + 0.56 * rebound,
-            1.02 + 0.52 * rebound * (1 - 0.45 * settle) + Math.abs(rattle) * 0.12,
-            0.0 + 0.14 * rebound
-          );
-          hammerC.rotation.set(0, 0, 1.51 - 1.35 * rebound + rattle);
+          hammerSparksB.visible = false;
         }
-
-        // Hammer impact sparks (f877..f910)
-        const sAge = (F - BEATS.hammerImpact) / 26;
-        sparksC.visible = sAge >= 0 && sAge <= 1;
-        if (sparksC.visible) {
-          sparksC.children.forEach((sp) => {
-            const a = sp.userData.ang as number, spd = sp.userData.spd as number, el = sp.userData.elev as number;
-            sp.position.set(Math.cos(a) * sAge * spd, el * sAge * 1.6 - sAge * sAge * 0.9, Math.sin(a) * sAge * spd);
-            sp.scale.setScalar(1 - sAge);
-          });
-        }
-
-        // Clearing smoke cloud (f879..f965)
-        const smAge = (F - (BEATS.hammerImpact + 2)) / 80;
-        smokeC.visible = smAge >= 0 && smAge <= 1;
-        if (smokeC.visible) {
-          smokeC.children.forEach((ch) => {
-            const idx = ch.userData.idx as number;
-            const spread = 0.2 + smAge * 1.1;
-            ch.position.set(Math.cos(idx * 1.2) * spread + smAge * 0.8, 0.12 + smAge * 0.65 + (idx % 2) * 0.15, Math.sin(idx * 1.2) * spread * 0.6);
-            ch.scale.setScalar(0.5 + smAge * 1.2);
-            ((ch as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.sin(Math.min(1, smAge) * Math.PI) * 0.72;
-          });
-        }
-
-        // BIG EXAGGERATION: Permanent cracked & sunken cobblestone plates (0–2 f after bigBlast!)
-        const crackK = smooth((F - BEATS.bigBlast) / 8);
-        platesC.forEach((p) => {
-          p.mesh.position.y = -0.08 - p.drop * crackK;
-          p.mesh.rotation.set(p.rx * crackK, 0, p.rz * crackK);
-        });
-
-        // Supersonic white glass-snow explosion burst & shockwave ring
-        const bAge = (F - BEATS.bigBlast) / 55;
-        snowBurstC.visible = bAge >= 0 && bAge <= 1.25;
-        if (snowBurstC.visible) {
-          const u = clamp(bAge, 0, 1.25);
-          snowBurstC.children.forEach((fl) => {
-            const a = fl.userData.ang as number, spd = fl.userData.spd as number, el = fl.userData.elev as number;
-            fl.position.set(Math.cos(a) * u * spd, el * u * 2.2 - u * u * 1.15, Math.sin(a) * u * spd);
-            fl.rotation.set(u * 8, u * 6, 0);
-            fl.scale.setScalar(Math.max(0.01, 1 - u * 0.7));
-          });
-        }
-        shockRingC.visible = bAge >= 0 && bAge <= 0.55;
-        if (shockRingC.visible) {
-          const sc = 1 + bAge * 18;
-          shockRingC.scale.set(sc, sc, 1);
-          (shockRingC.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - bAge / 0.55);
-        }
-
-        // Smith's tall hat launched skyward (+8..+24 f sky reaction!)
-        const hAge = (F - (BEATS.bigBlast + 4)) / 95;
-        flyingHatC.visible = hAge >= 0;
-        if (flyingHatC.visible) {
-          const u = clamp(hAge, 0, 1.5);
-          flyingHatC.position.set(POS_C.smith[0] - 0.15 * u, 1.62 + u * 6.8, POS_C.smith[1] - 0.4 * u);
-          flyingHatC.rotation.set(u * 14, u * 9, u * 11);
-        }
-
-        // Living chimney smoke
-        chimneySmokeC.forEach((p, i) => {
-          const cyc = ((F * 0.014 + i * 0.2) % 1);
-          p.position.set(2.4 + cyc * 0.9, 6.6 + cyc * 2.4, -3.9);
-          p.scale.setScalar(0.6 + cyc * 1.3);
-        });
       }
 
-      // ----- Place D dynamic cutaway animation (S14–S16) -----
-      if (place === "cutaway") {
-        const freezeT = smooth((F - BEATS.s14Well) / 55);
-        const coolT = smooth((F - BEATS.s15Cools) / 70);
-        const squeezeT = smooth((F - BEATS.s16Squeezes) / 55);
+      // Place C animations: smoke, humming lanterns, S19 blast + shatter + horn skyward
+      if (place === "dawnPier") {
+        const smokeActive = F >= 815 && F <= 935;
+        smokeGroupC.visible = smokeActive;
+        if (smokeActive) {
+          smokePuffsC.forEach((p, idx) => {
+            const ph = ((F * 0.032 + idx / 6) % 1 + 1) % 1;
+            p.position.set(Math.sin(ph * 6 + idx) * 0.06, ph * 0.85, Math.cos(ph * 5 + idx) * 0.05);
+            p.scale.setScalar(0.55 + ph * 1.15);
+          });
+        }
 
-        // Outer icy shell intensifies cyan compression glow
-        const om = cutawayRig.outerShell.material as THREE.MeshStandardMaterial;
-        om.emissiveIntensity = 0.35 + 0.55 * freezeT + 0.35 * squeezeT;
-
-        // Inner core shrinks visibly & cools from bright molten orange to tense amber-red
-        const coreScale = 1.0 - 0.26 * coolT;
-        cutawayRig.innerCore.scale.setScalar(coreScale);
-        const cm = cutawayRig.innerCore.material as THREE.MeshStandardMaterial;
-        cm.color.setHSL(0.08 - 0.04 * coolT, 0.96, 0.56 - 0.08 * coolT);
-
-        // Inward tension arrows ("stretched rubber band") appear on S15 and pulse inward
-        cutawayRig.arrows.forEach((ag, i) => {
-          ag.visible = F >= BEATS.s15Cools - 8;
-          const a = (i / 10) * Math.PI * 2;
-          const pull = 0.88 - 0.18 * coolT - 0.08 * squeezeT + 0.03 * Math.sin(F * 0.35 + i);
-          ag.position.set(0.18 + Math.cos(a) * pull * 0.82, Math.sin(a) * pull * 0.72, 0.25);
+        const humming = F >= BEATS.s13Lanterns && F < BEATS.lanternShatter;
+        const shattered = F >= BEATS.lanternShatter;
+        lanternsC.forEach((lan, idx) => {
+          lan.whole.visible = !shattered;
+          lan.shards.visible = shattered;
+          if (!shattered) {
+            const vib = humming ? Math.sin(F * 1.8 + idx * 1.3) * 0.014 : 0;
+            lan.whole.position.x = 0.22 + vib;
+            const glow = humming ? 0.52 + 0.22 * Math.sin(F * 0.9 + idx) : 0.42;
+            lan.halo.scale.setScalar(glow);
+          } else {
+            const shT = (F - BEATS.lanternShatter) / 30;
+            lan.halo.scale.setScalar(0.01);
+            lan.shards.children.forEach((sm) => {
+              const d = sm.userData as { vx: number; vy: number; vz: number; rx: number; ry: number };
+              sm.position.set(d.vx * shT, d.vy * shT - 4.2 * shT * shT, d.vz * shT);
+              sm.rotation.set(d.rx * shT * 5, d.ry * shT * 5, 0);
+            });
+          }
         });
 
-        // Ghost hammer strikes and bounces off sealed micro-crack in S16!
-        const tapCyc = smooth((F - (BEATS.s16Squeezes + 15)) / 18);
-        const bounceCyc = smooth((F - (BEATS.s16Squeezes + 34)) / 24);
-        cutawayRig.ghostHammer.visible = F >= BEATS.s16Squeezes;
-        cutawayRig.ghostHammer.position.set(1.65 - 0.65 * tapCyc + 0.55 * bounceCyc, 0.72 - 0.38 * tapCyc + 0.42 * bounceCyc, 0.25);
-        cutawayRig.ghostHammer.rotation.z = 0.45 + 0.65 * tapCyc - 0.55 * bounceCyc;
+        // S19 Big Exaggeration: Shockwave ring, Smith's blown-off hat, cracked cobbles, skyward horn
+        const blastAge = F >= BEATS.bigBlast ? (F - BEATS.bigBlast) / 30 : -1;
+        if (blastAge >= 0 && blastAge < 1.2) {
+          shockRingC.visible = true;
+          shockRingC.scale.setScalar(0.35 + blastAge * 5.2);
+          (shockRingC.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.9 - blastAge * 0.85);
+        } else {
+          shockRingC.visible = false;
+        }
+        blastLightC.intensity = blastEnv * 22;
 
-        // Micro-crack appears briefly on tap then snaps shut!
-        const crackAge = F - (BEATS.s16Squeezes + 31);
-        cutawayRig.crackLine.visible = crackAge >= 0 && crackAge <= 14;
-        cutawayRig.crackLine.scale.setScalar(Math.max(0.01, 1 - crackAge / 14));
+        if (F >= BEATS.bigBlast + 3 && F < BEATS.s20Loop) {
+          const capT = (F - (BEATS.bigBlast + 3)) / 30;
+          flyingCapC.visible = true;
+          flyingCapC.position.set(SMITH_C_LOCAL_X - capT * 0.9, 1.95 + capT * 5.2 - 1.5 * capT * capT, 0.02 - capT * 0.4);
+          flyingCapC.rotation.set(capT * 6.0, capT * 4.5, capT * 5.2);
+        } else {
+          flyingCapC.visible = false;
+        }
+
+        const cobbleJolt = F >= BEATS.bigBlast ? clamp((F - BEATS.bigBlast) / 8) : 0;
+        cobbleChunksC.forEach((ch) => {
+          const { a: ang, baseX, baseZ } = ch.userData as { a: number; baseX: number; baseZ: number };
+          ch.position.set(baseX + Math.cos(ang) * 0.14 * cobbleJolt, 0.03 + 0.05 * cobbleJolt, baseZ + Math.sin(ang) * 0.14 * cobbleJolt);
+          ch.rotation.set(0.28 * cobbleJolt * Math.sin(ang), 0, 0.28 * cobbleJolt * Math.cos(ang));
+        });
+
+        if (F >= BEATS.hornSkyward && F < BEATS.s20Loop) {
+          const ht = (F - BEATS.hornSkyward) / 30;
+          hornC.g.position.set(HORN_C.at[0] - PLACES.dawnPier.x - ht * 1.1, ht * 13.5, HORN_C.at[1] - ht * 0.8);
+          hornC.g.rotation.set(ht * 2.8, 0.08 + ht * 3.2, -ht * 2.4);
+        } else {
+          hornC.g.position.set(HORN_C.at[0] - PLACES.dawnPier.x, 0, HORN_C.at[1]);
+          hornC.g.rotation.set(0, 0.08, 0);
+        }
       }
 
-      return e;
+      // Place D animations: X-ray thermoacoustic physics & playground swing
+      if (place === "xray") {
+        const xrayF = F - BEATS.s15Xray;
+        const cycle = (xrayF / 18) * Math.PI * 2;
+        const swell = 0.5 + 0.5 * Math.sin(cycle);
+        const escalate = ramp(F, BEATS.s17Swing, BEATS.s19Climax);
+
+        xrayGridMat.emissiveIntensity = 2.0 + 1.2 * Math.sin(F * 0.25) + 1.4 * escalate;
+
+        coolArrowsD.forEach((ag, i) => {
+          const ph = ((F * 0.04 + i / 6) % 1 + 1) % 1;
+          ag.position.set(((i % 3) - 1) * 0.14, xrayBaseY - 0.15 + ph * 1.35, 0.12);
+        });
+
+        warmPocketsD.forEach((sp, i) => {
+          const sc = 0.72 + (0.65 + 0.45 * escalate) * Math.max(0, Math.sin(cycle + i * 0.25));
+          sp.scale.setScalar(sc);
+        });
+
+        waveRingsD.forEach((rm, i) => {
+          const u = (i + 0.5) / 12;
+          const standingEnv = Math.sin(u * Math.PI); // 0 at open ends, peak in middle
+          const pulse = 1 + standingEnv * (0.28 + 0.32 * escalate) * Math.sin(cycle);
+          rm.scale.setScalar(pulse);
+          const mat = rm.material as THREE.MeshBasicMaterial;
+          mat.color.set(escalate > 0.5 ? "#ffae32" : "#ffdf6e");
+          mat.opacity = 0.35 + 0.55 * standingEnv * swell;
+        });
+
+        // Playground swing synced cleanly in phase with acoustic cycle
+        const swingPivot = swingGroupD.userData.pivot as THREE.Group;
+        swingPivot.rotation.x = 0.62 * Math.sin(cycle) * (0.55 + 0.45 * escalate);
+      }
+
+      const lamps: PointLamp[] =
+        place === "shopNight"
+          ? [{ pos: [BRAZIER_B.at[0], BRAZIER_B.h + 0.2, BRAZIER_B.at[1]], color: "#ff9b3a", strength: 1.15, reach: 3.8 }]
+          : place === "dawnPier" && F >= BEATS.s09Torch
+          ? [{ pos: torchGripC(F).flameTip, color: "#ff9c3c", strength: 1.0, reach: 3.4 }]
+          : [];
+
+      return { ...e, lamps, night: place === "shopNight" || place === "xray" ? 1 : 0 };
     },
-    siteLight: (group: THREE.Object3D, e: { character: { color: string; ambient: string }; night: number }, F: number) => {
-      const place = placeAt(F);
-      const lamps: Lamp[] = [];
-      if (place === "furnaceNight") {
-        // Warm practical furnace & hanging lantern lamps in D space
-        lamps.push({ pos: [-1.45 / D_SCALE, 0.88 / D_SCALE, -0.6 / D_SCALE], color: "#ff9030", strength: 1.45, reach: 5.5 / D_SCALE });
-        lamps.push({ pos: [0.35 / D_SCALE, 2.3 / D_SCALE, 0.2 / D_SCALE], color: "#ffbe58", strength: 1.0, reach: 5.0 / D_SCALE });
-      } else if (place === "shopDay") {
-        lamps.push({ pos: [-2.2 / D_SCALE, 0.85 / D_SCALE, -1.0 / D_SCALE], color: "#ff8c28", strength: 0.45, reach: 4.5 / D_SCALE });
-      }
+    siteLight: (
+      group: THREE.Object3D,
+      e: { character: { color: string; ambient: string }; lamps: PointLamp[] },
+      _F: number
+    ) => {
+      const lamps: Lamp[] = e.lamps.map((l) => {
+        const p = group.worldToLocal(new THREE.Vector3(...l.pos));
+        return {
+          pos: [p.x, p.y, p.z],
+          color: l.color,
+          strength: l.strength,
+          reach: l.reach / D_SCALE,
+        };
+      });
       applySiteLight(group, { color: e.character.color, ambient: e.character.ambient, lamps });
     },
   };
 };
+
+const SMITH_C_LOCAL_X = -1.46; // SMITH_C[0] (398.54) - PLACES.dawnPier.x (400)
